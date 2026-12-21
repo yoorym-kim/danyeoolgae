@@ -60,6 +60,19 @@ public final class AnxietyScorer {
         return new Stat(mean, Math.sqrt(var / v.length));
     }
 
+    /** 지표별 편차(표준편차 단위). 이탈 알림 판단에 쓴다. */
+    public static Map<String, Double> zScores(Features f, Baseline b) {
+        return Map.of(
+            "calmDelay", z(f.calmDelay(), b.calmDelay()),
+            "onsetEarliness", z(f.onsetEarliness(), b.onsetEarliness()),
+            "doorZoneRatio", z(f.doorZoneRatio(), b.doorZoneRatio()),
+            "pacingScore", z(f.pacingScore(), b.pacingScore()));
+    }
+
+    private static double z(double value, Stat stat) {
+        return (value - stat.mean()) / Math.max(stat.std(), MIN_STD);
+    }
+
     public static Map<String, Stat> asMap(Baseline b) {
         return Map.of("calmDelay", b.calmDelay(), "onsetEarliness", b.onsetEarliness(),
             "doorZoneRatio", b.doorZoneRatio(), "pacingScore", b.pacingScore());

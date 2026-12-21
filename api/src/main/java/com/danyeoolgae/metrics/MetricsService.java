@@ -1,5 +1,6 @@
 package com.danyeoolgae.metrics;
 
+import com.danyeoolgae.notification.NotificationService;
 import com.danyeoolgae.session.Session;
 import com.danyeoolgae.session.SessionPetRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -13,11 +14,17 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class MetricsService {
+    /** 이 표준편차 이상 벗어나면 이탈 알림(제안값). */
+    static final double DEVIATION_Z = 2.0;
+
     private final SessionMetricsRepository repo;
     private final SessionPetRepository sessionPets;
     private final ObjectMapper om;
+    private final NotificationService notifications;
 
-    public MetricsService(SessionMetricsRepository repo, SessionPetRepository sessionPets, ObjectMapper om) {
+    public MetricsService(SessionMetricsRepository repo, SessionPetRepository sessionPets, ObjectMapper om,
+                          NotificationService notifications) {
+        this.notifications = notifications;
         this.repo = repo;
         this.sessionPets = sessionPets;
         this.om = om;
@@ -40,6 +47,12 @@ public class MetricsService {
         AnxietyScorer.Score score = AnxietyScorer.score(f, learning ? AnxietyScorer.GENERAL : baseline);
         repo.save(new SessionMetrics(session.getId(), petId, f, score.index(), score.grade(), learning,
             learning ? null : json(AnxietyScorer.asMap(baseline)), zoneJson));
+        if (!learning) {
+            // 학습 기간에는 이탈 알림을 보내지 않는다. 가장 크게 벗어난 지표가 기준 이상일 때만 알린다.
+            AnxietyScorer.zScores(f, baseline).entrySet().stream().max(Map.Entry.comparingByValue())
+                .filter(e -> e.getValue() >= DEVIATION_Z)
+                .ifPresent(e -> notifications.baselineDeviation(session.getHouseholdId(), session.getId(), petId, e.getKey(), e.getValue()));
+        }
     }
 
     public Map<String, Integer> zoneStay(SessionMetrics m) {

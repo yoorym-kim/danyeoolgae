@@ -3,6 +3,8 @@ package com.danyeoolgae.internal;
 import com.danyeoolgae.common.ApiException;
 import com.danyeoolgae.common.ApiResponse;
 import com.danyeoolgae.metrics.MetricsService;
+import com.danyeoolgae.notification.NotificationService;
+import com.danyeoolgae.session.SessionPetRepository;
 import com.danyeoolgae.session.AnalysisResult;
 import com.danyeoolgae.session.AnalysisResultRepository;
 import com.danyeoolgae.session.Session;
@@ -34,14 +36,19 @@ public class WorkerInternalController {
     private final AnalysisResultRepository results;
     private final ObjectMapper om;
     private final MetricsService metrics;
+    private final NotificationService notifications;
+    private final SessionPetRepository sessionPets;
     private final byte[] token;
 
     public WorkerInternalController(SessionRepository sessions, AnalysisResultRepository results, ObjectMapper om, MetricsService metrics,
+                                    NotificationService notifications, SessionPetRepository sessionPets,
                                     @Value("${app.worker.token}") String token) {
         this.sessions = sessions;
         this.results = results;
         this.om = om;
         this.metrics = metrics;
+        this.notifications = notifications;
+        this.sessionPets = sessionPets;
         this.token = token.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -90,6 +97,7 @@ public class WorkerInternalController {
             "tracks", r.tracks() == null ? om.createArrayNode() : r.tracks(),
             "events", r.events() == null ? om.createArrayNode() : r.events(),
             "placeStats", r.placeStats() == null ? om.createArrayNode() : r.placeStats())), r.durationSec());
+        notifications.analysisFinished(s.getHouseholdId(), s.getId(), firstPet(s), true);
         return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus(), "duplicate", false));
     }
 
@@ -102,8 +110,13 @@ public class WorkerInternalController {
         Session s = find(id);
         if (r.attempt() >= MAX_ATTEMPTS && s.getStatus().canMoveTo(SessionStatus.FAILED)) {
             s.moveTo(SessionStatus.FAILED);
+            notifications.analysisFinished(s.getHouseholdId(), s.getId(), firstPet(s), false);
         }
         return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus()));
+    }
+
+    private Long firstPet(Session s) {
+        return sessionPets.findBySessionIdIn(java.util.List.of(s.getId())).get(0).getPetId();
     }
 
     private String payloadOf(ResultRequest r) {
