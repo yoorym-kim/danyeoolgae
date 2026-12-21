@@ -1,0 +1,27 @@
+# 비밀·환경
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Java / Gradle
+build/
+.gradle/
+*.class
+# Node
+node_modules/
+dist/
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+# 모델 가중치, 대용량 영상
+*.pt
+*.onnx
+*.mp4
+*.mov
+data/
