@@ -1,9 +1,9 @@
 # 다녀올개! — Claude 작업 규칙
 
-외출한 시간을 읽어 주는 반려견 케어 기록 서비스. 기획서·요구사항정의서·API 명세는 `docs/`의 링크를 따른다(README 참고).
+외출한 시간을 읽어 주는 반려견 케어 기록 서비스. 
 
 ## 구조
-- `api/` Spring Boot 3 (Java, JPA, Spring Batch), `worker/` Python (Ultralytics YOLO), `web/` React + Vite + TypeScript (Vercel PWA), `infra/` Docker Compose·배포 설정.
+- `api/` Spring Boot 3 (Java, JPA, Spring Batch), `worker/` Python (Ultralytics YOLO), `infra/` Docker Compose·배포 설정. 프론트엔드는 별도 레포 `danyeoolgae-front`. `api/`는 유형별 패키지(controller/service/repository/entity/config/global/infra).
 
 ## 규칙
 - 요구사항 ID(M001 등)를 커밋·PR·테스트 이름에 연결한다. API는 `/api/v1`, 응답은 `{"code","message","data"}`.

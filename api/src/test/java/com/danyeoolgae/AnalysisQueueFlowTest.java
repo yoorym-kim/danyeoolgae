@@ -4,9 +4,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.danyeoolgae.queue.FakeAnalysisQueue;
-import com.danyeoolgae.queue.OutboxPublisher;
-import com.danyeoolgae.storage.FakeVideoStorage;
+import com.danyeoolgae.infra.queue.FakeAnalysisQueue;
+import com.danyeoolgae.global.scheduler.OutboxPublisher;
+import com.danyeoolgae.infra.storage.FakeVideoStorage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Assertions;

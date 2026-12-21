@@ -36,11 +36,13 @@
 |---|---|
 | `api/` | Spring Boot API 서버 (세션 상태머신, 업로드, 지표·불안지수, 알림) |
 | `worker/` | Python 분석 워커 (YOLO 탐지·추적·행동 분류) |
-| `web/` | 프론트엔드 (Vercel PWA) |
 | `infra/` | 배포·인프라 설정 |
-| `docs/` | 기획서, 요구사항정의서, API 명세 링크, 이미지 |
+| `docs/` | 분석 결과 형식, 이미지 |
 | `CLAUDE.md` | Claude Code 작업 규칙 |
-| `.env.example` | 환경 변수 입력 양식 |
+
+프론트엔드는 별도 레포 `danyeoolgae-front`에서 관리합니다.
+
+`api/`는 파일 유형별 패키지(`controller`, `service`, `repository`, `entity`, `config`, `global`, `infra`)로 구성합니다.
 
 > 개발 진행에 따라 갱신됩니다.
 
@@ -58,15 +60,6 @@ flowchart TD
     G --> H[추세 · 이탈 알림]
     G --> I[전문가 공유 링크]
 ```
-
-## 환경 변수 설정
-
-`.env.example`을 복사해 `.env`를 만들고 본인 값을 넣습니다. `.env`는 `.gitignore`에 등록되어 깃에 올라가지 않습니다.
-
-## 문서
-
-- [요구사항정의서](https://docs.google.com/spreadsheets/d/14Nt0v3HdXiRe-4vA4V4LJ8yzr6R45eijW0jqufP5Uus/edit)
-- [API 명세](https://docs.google.com/spreadsheets/d/1HkFbaGCGOjpNEW6-WDLzZWnUjOmqm9cSjHCtHFkMOdA/edit)
 
 ## 개발 현황
 

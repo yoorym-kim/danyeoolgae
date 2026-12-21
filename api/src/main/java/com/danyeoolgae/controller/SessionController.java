@@ -1,0 +1,101 @@
+package com.danyeoolgae.controller;
+
+import com.danyeoolgae.entity.Session;
+import com.danyeoolgae.entity.SessionPet;
+import com.danyeoolgae.entity.SessionStatus;
+import com.danyeoolgae.repository.SessionPetRepository;
+import com.danyeoolgae.repository.SessionRepository;
+
+import com.danyeoolgae.global.exception.ApiException;
+import com.danyeoolgae.global.response.ApiResponse;
+import com.danyeoolgae.service.CurrentHousehold;
+import com.danyeoolgae.repository.PetRepository;
+import com.danyeoolgae.repository.SceneRepository;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/sessions")
+public class SessionController {
+    private final SessionRepository sessions;
+    private final SessionPetRepository sessionPets;
+    private final SceneRepository scenes;
+    private final PetRepository pets;
+    private final CurrentHousehold household;
+
+    public SessionController(SessionRepository sessions, SessionPetRepository sessionPets, SceneRepository scenes,
+                             PetRepository pets, CurrentHousehold household) {
+        this.sessions = sessions;
+        this.sessionPets = sessionPets;
+        this.scenes = scenes;
+        this.pets = pets;
+        this.household = household;
+    }
+
+    public record CreateSession(@NotNull Long sceneId, @NotEmpty List<Long> petIds, @NotBlank String mode,
+                                @Min(1) @Max(720) Integer plannedMinutes, LocalDateTime startedAt) {}
+    public record Item(Long sessionId, List<Long> petIds, SessionStatus status, String grade, LocalDateTime startedAt) {}
+    public record PageDto(List<Item> items, int page, long totalElements) {}
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public ApiResponse<Map<String, Object>> create(@AuthenticationPrincipal Long userId, @Valid @RequestBody CreateSession r) {
+        Long hid = household.idOf(userId);
+        if (!"UPLOAD".equals(r.mode())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "현재는 UPLOAD 모드만 지원합니다(LIVE는 준비 중).");
+        }
+        scenes.findByIdAndHouseholdId(r.sceneId(), hid)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SCENE_NOT_FOUND", "장면을 찾을 수 없습니다."));
+        for (Long petId : r.petIds()) {
+            pets.findByIdAndHouseholdId(petId, hid)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "우리 가구의 반려동물이 아닙니다."));
+        }
+        Session s = sessions.save(new Session(hid, r.sceneId(), r.mode(), r.plannedMinutes(),
+            r.startedAt() != null ? r.startedAt() : LocalDateTime.now()));
+        r.petIds().stream().distinct().forEach(id -> sessionPets.save(new SessionPet(s.getId(), id)));
+        return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus()));
+    }
+
+    @GetMapping("/{id}")
+    public ApiResponse<Map<String, Object>> detail(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        Session s = sessions.findByIdAndHouseholdId(id, household.idOf(userId))
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("sessionId", s.getId());
+        m.put("status", s.getStatus());
+        m.put("progress", s.getProgress());
+        m.put("mode", s.getMode());
+        m.put("modelVersion", s.getModelVersion());
+        return ApiResponse.ok(m);
+    }
+
+    @GetMapping
+    public ApiResponse<PageDto> list(@AuthenticationPrincipal Long userId,
+                                     @RequestParam(required = false) Long petId,
+                                     @RequestParam(required = false) SessionStatus status,
+                                     @RequestParam(defaultValue = "0") int page,
+                                     @RequestParam(defaultValue = "20") int size) {
+        Page<Session> p = sessions.search(household.idOf(userId), status, petId, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
+        Map<Long, List<Long>> petsBySession = sessionPets
+            .findBySessionIdIn(p.getContent().stream().map(Session::getId).toList()).stream()
+            .collect(Collectors.groupingBy(SessionPet::getSessionId, Collectors.mapping(SessionPet::getPetId, Collectors.toList())));
+        List<Item> items = p.getContent().stream().map(s -> new Item(s.getId(),
+            petsBySession.getOrDefault(s.getId(), List.of()), s.getStatus(), null, s.getStartedAt())).toList();
+        return ApiResponse.ok(new PageDto(items, p.getNumber(), p.getTotalElements()));
+    }
+}
