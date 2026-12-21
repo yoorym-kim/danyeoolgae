@@ -1,0 +1,100 @@
+package com.danyeoolgae.auth;
+
+import com.danyeoolgae.common.ApiException;
+import com.danyeoolgae.household.Household;
+import com.danyeoolgae.household.HouseholdMember;
+import com.danyeoolgae.household.HouseholdMemberRepository;
+import com.danyeoolgae.household.HouseholdRepository;
+import com.danyeoolgae.member.RefreshToken;
+import com.danyeoolgae.member.RefreshTokenRepository;
+import com.danyeoolgae.member.User;
+import com.danyeoolgae.member.UserRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.HexFormat;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AuthService {
+    private final UserRepository users;
+    private final HouseholdRepository households;
+    private final HouseholdMemberRepository members;
+    private final RefreshTokenRepository refreshTokens;
+    private final PasswordEncoder encoder;
+    private final JwtProvider jwt;
+    private final long refreshTtlSeconds;
+    private final SecureRandom random = new SecureRandom();
+
+    public AuthService(UserRepository users, HouseholdRepository households, HouseholdMemberRepository members,
+                       RefreshTokenRepository refreshTokens, PasswordEncoder encoder, JwtProvider jwt,
+                       @Value("${app.jwt.refresh-ttl-seconds}") long refreshTtlSeconds) {
+        this.users = users;
+        this.households = households;
+        this.members = members;
+        this.refreshTokens = refreshTokens;
+        this.encoder = encoder;
+        this.jwt = jwt;
+        this.refreshTtlSeconds = refreshTtlSeconds;
+    }
+
+    public record Signed(long userId, String email, String nickname, long householdId) {}
+    public record Tokens(String accessToken, String refreshToken, long expiresIn) {}
+
+    @Transactional
+    public Signed signup(String email, String password, String nickname) {
+        if (users.existsByEmail(email)) {
+            throw new ApiException(HttpStatus.CONFLICT, "EMAIL_DUPLICATED", "이미 가입된 이메일입니다.");
+        }
+        User u = users.save(new User(email, encoder.encode(password), nickname));
+        Household h = households.save(new Household(nickname + "네"));
+        members.save(new HouseholdMember(h.getId(), u.getId(), "OWNER"));
+        return new Signed(u.getId(), u.getEmail(), u.getNickname(), h.getId());
+    }
+
+    @Transactional
+    public Tokens login(String email, String password) {
+        User u = users.findByEmail(email)
+            .filter(x -> encoder.matches(password, x.getPasswordHash()))
+            .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다."));
+        return issue(u.getId());
+    }
+
+    @Transactional
+    public Tokens refresh(String refreshToken) {
+        RefreshToken t = refreshTokens.findByTokenHash(hash(refreshToken))
+            .filter(RefreshToken::isUsable)
+            .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "유효하지 않은 토큰입니다."));
+        t.revoke(); // 재사용 방지: 한 번 쓰면 폐기하고 새로 발급
+        return issue(t.getUserId());
+    }
+
+    @Transactional
+    public void logout(String refreshToken) {
+        RefreshToken t = refreshTokens.findByTokenHash(hash(refreshToken))
+            .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "인증이 필요합니다."));
+        t.revoke();
+    }
+
+    private Tokens issue(long userId) {
+        byte[] raw = new byte[32];
+        random.nextBytes(raw);
+        String refresh = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        refreshTokens.save(new RefreshToken(userId, hash(refresh), LocalDateTime.now().plusSeconds(refreshTtlSeconds)));
+        return new Tokens(jwt.createAccessToken(userId), refresh, jwt.accessTtlSeconds());
+    }
+
+    private static String hash(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}
