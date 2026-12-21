@@ -19,3 +19,7 @@ app:
     secret: ${JWT_SECRET}
     access-ttl-seconds: 1800
     refresh-ttl-seconds: 1209600
+  storage:
+    type: ${STORAGE_TYPE:s3}
+    bucket: ${S3_BUCKET:}
+    region: ${AWS_REGION:ap-northeast-2}

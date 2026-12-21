@@ -1,3 +1,5 @@
 app:
   jwt:
     secret: test-only-secret-test-only-secret-test-only-secret-1234
+  storage:
+    type: fake
