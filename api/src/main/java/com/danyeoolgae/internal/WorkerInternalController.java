@@ -2,6 +2,7 @@ package com.danyeoolgae.internal;
 
 import com.danyeoolgae.common.ApiException;
 import com.danyeoolgae.common.ApiResponse;
+import com.danyeoolgae.metrics.MetricsService;
 import com.danyeoolgae.session.AnalysisResult;
 import com.danyeoolgae.session.AnalysisResultRepository;
 import com.danyeoolgae.session.Session;
@@ -32,18 +33,20 @@ public class WorkerInternalController {
     private final SessionRepository sessions;
     private final AnalysisResultRepository results;
     private final ObjectMapper om;
+    private final MetricsService metrics;
     private final byte[] token;
 
-    public WorkerInternalController(SessionRepository sessions, AnalysisResultRepository results, ObjectMapper om,
+    public WorkerInternalController(SessionRepository sessions, AnalysisResultRepository results, ObjectMapper om, MetricsService metrics,
                                     @Value("${app.worker.token}") String token) {
         this.sessions = sessions;
         this.results = results;
         this.om = om;
+        this.metrics = metrics;
         this.token = token.getBytes(StandardCharsets.UTF_8);
     }
 
     public record ProgressRequest(@NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double progress) {}
-    public record ResultRequest(@NotBlank String idempotencyKey, @NotBlank String modelVersion,
+    public record ResultRequest(@NotBlank String idempotencyKey, @NotBlank String modelVersion, @NotNull @Min(1) Integer durationSec,
                                 JsonNode tracks, JsonNode events, JsonNode placeStats) {}
     public record FailureRequest(@NotBlank String reason, @NotNull @Min(1) Integer attempt) {}
 
@@ -83,6 +86,10 @@ public class WorkerInternalController {
         results.save(new AnalysisResult(s.getId(), r.idempotencyKey(), r.modelVersion(), payloadOf(r)));
         s.moveTo(SessionStatus.ANALYZED);
         s.finishAnalysis(r.modelVersion());
+        metrics.computeAndStore(s, om.valueToTree(Map.of(
+            "tracks", r.tracks() == null ? om.createArrayNode() : r.tracks(),
+            "events", r.events() == null ? om.createArrayNode() : r.events(),
+            "placeStats", r.placeStats() == null ? om.createArrayNode() : r.placeStats())), r.durationSec());
         return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus(), "duplicate", false));
     }
 

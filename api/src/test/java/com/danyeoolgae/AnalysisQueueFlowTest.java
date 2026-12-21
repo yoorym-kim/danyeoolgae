@@ -71,7 +71,7 @@ class AnalysisQueueFlowTest {
         mvc.perform(get("/api/v1/sessions/" + sid).header("Authorization", "Bearer " + t))
             .andExpect(jsonPath("$.data.status").value("ANALYZING")).andExpect(jsonPath("$.data.progress").value(0.4));
 
-        String res = "{\"idempotencyKey\":\"k1\",\"modelVersion\":\"v1\",\"tracks\":[],\"events\":[],\"placeStats\":[]}";
+        String res = "{\"idempotencyKey\":\"k1\",\"modelVersion\":\"v1\",\"durationSec\":600,\"tracks\":[],\"events\":[],\"placeStats\":[]}";
         internal(post(api + "/analysis-result"), res).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.status").value("ANALYZED")).andExpect(jsonPath("$.data.duplicate").value(false));
         internal(post(api + "/analysis-result"), res).andExpect(status().isOk()).andExpect(jsonPath("$.data.duplicate").value(true));
@@ -88,7 +88,7 @@ class AnalysisQueueFlowTest {
         long sid = endedSession(t);
         String api = "/api/v1/internal/sessions/" + sid;
         // 시작 전에는 결과를 받을 수 없다
-        internal(post(api + "/analysis-result"), "{\"idempotencyKey\":\"k2\",\"modelVersion\":\"v1\"}").andExpect(status().isConflict());
+        internal(post(api + "/analysis-result"), "{\"idempotencyKey\":\"k2\",\"modelVersion\":\"v1\",\"durationSec\":600}").andExpect(status().isConflict());
         internal(post(api + "/analysis-start"), "");
         internal(post(api + "/analysis-failure"), "{\"reason\":\"oom\",\"attempt\":1}").andExpect(jsonPath("$.data.status").value("ANALYZING"));
         internal(post(api + "/analysis-failure"), "{\"reason\":\"oom\",\"attempt\":3}").andExpect(jsonPath("$.data.status").value("FAILED"));
