@@ -1,0 +1,15 @@
+# 로컬·EC2 공용 개발 환경. 비밀 값은 .env에서 읽는다.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: danyeoolgae
+      POSTGRES_USER: ${DB_USER:-danyeoolgae}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD를 .env에 설정하세요}
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+volumes:
+  pgdata:

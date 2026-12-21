@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: danyeoolgae-api
+  datasource:
+    url: ${DB_URL:jdbc:h2:mem:danyeoolgae;MODE=PostgreSQL}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
