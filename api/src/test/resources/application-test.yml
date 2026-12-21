@@ -3,3 +3,7 @@ app:
     secret: test-only-secret-test-only-secret-test-only-secret-1234
   storage:
     type: fake
+  queue:
+    type: fake
+  worker:
+    token: test-worker-token

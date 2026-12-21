@@ -109,7 +109,8 @@ public class UploadController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "ETAG_MISMATCH", "파트 ETag가 맞지 않습니다. 해당 파트를 다시 올려 주세요.");
         }
         s.moveTo(SessionStatus.ENDED);
-        outbox.save(new OutboxEvent("ANALYSIS_REQUESTED", "{\"sessionId\":" + s.getId() + "}"));
+        outbox.save(new OutboxEvent("ANALYSIS_REQUESTED",
+            "{\"sessionId\":" + s.getId() + ",\"objectKey\":\"" + s.getObjectKey() + "\"}"));
         return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus(), "duplicate", false));
     }
 

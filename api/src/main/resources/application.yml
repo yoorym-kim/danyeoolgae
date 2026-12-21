@@ -23,3 +23,9 @@ app:
     type: ${STORAGE_TYPE:s3}
     bucket: ${S3_BUCKET:}
     region: ${AWS_REGION:ap-northeast-2}
+  queue:
+    type: ${QUEUE_TYPE:sqs}
+    url: ${SQS_QUEUE_URL:}
+    region: ${AWS_REGION:ap-northeast-2}
+  worker:
+    token: ${WORKER_API_TOKEN}

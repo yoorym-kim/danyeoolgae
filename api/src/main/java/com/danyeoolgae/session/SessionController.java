@@ -65,6 +65,19 @@ public class SessionController {
         return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus()));
     }
 
+    @GetMapping("/{id}")
+    public ApiResponse<Map<String, Object>> detail(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        Session s = sessions.findByIdAndHouseholdId(id, household.idOf(userId))
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("sessionId", s.getId());
+        m.put("status", s.getStatus());
+        m.put("progress", s.getProgress());
+        m.put("mode", s.getMode());
+        m.put("modelVersion", s.getModelVersion());
+        return ApiResponse.ok(m);
+    }
+
     @GetMapping
     public ApiResponse<PageDto> list(@AuthenticationPrincipal Long userId,
                                      @RequestParam(required = false) Long petId,

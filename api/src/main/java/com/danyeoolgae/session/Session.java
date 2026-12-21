@@ -22,6 +22,8 @@ public class Session {
     private Long sizeBytes;
     private Integer partSize;
     private Integer totalParts;
+    private Double progress;
+    private String modelVersion;
 
     protected Session() {}
 
@@ -58,6 +60,11 @@ public class Session {
         this.partSize = null;
         this.totalParts = null;
     }
+
+    public void setProgress(double progress) { this.progress = progress; }
+    public void finishAnalysis(String modelVersion) { this.modelVersion = modelVersion; this.progress = 1.0; }
+    public Double getProgress() { return progress; }
+    public String getModelVersion() { return modelVersion; }
 
     public Long getId() { return id; }
     public Long getHouseholdId() { return householdId; }

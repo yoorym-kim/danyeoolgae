@@ -24,4 +24,6 @@ public class OutboxEvent {
 
     public String getType() { return type; }
     public String getPayload() { return payload; }
+    public Long getId() { return id; }
+    public void markPublished() { this.published = true; }
 }
