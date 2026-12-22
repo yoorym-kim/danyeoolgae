@@ -1,0 +1,50 @@
+# 배포
+
+| 부분 | 위치 | 반영 방법 |
+|---|---|---|
+| 화면(`danyeoolgae-front`) | Vercel | `main` 머지 → Vercel이 자동 배포 |
+| API, DB, HTTPS | AWS EC2 한 대(Docker Compose) | `main` 머지 → 테스트 통과 → GitHub Actions가 자동 배포 |
+| 영상 저장소, 분석 요청 큐 | AWS S3, SQS | `infra/deploy/aws.yml`로 한 번 생성 |
+| 분석 워커, 모델 가중치 | GPU 서버 | 직접: `git pull` 또는 가중치 교체 후 워커 재시작 |
+
+## 자동 배포 순서 (`.github/workflows/ci.yml`)
+1. PR과 `main`에서 테스트를 실행하고, 배포 구성을 실제 PostgreSQL로 띄워 본다(`smoke.sh`).
+2. `main`이면 API 이미지를 만들어 ECR에 올린다.
+3. SSM으로 서버에 배포 명령을 보낸다. 180초 안에 정상 응답하지 않으면 직전 버전으로 되돌리고 Actions를 실패로 표시한다(`deploy.sh`).
+
+- GitHub에 AWS 비밀 키를 저장하지 않는다. `main`의 워크플로만 임시 권한을 받는다(OIDC).
+- 서버의 SSH 포트를 열지 않는다. 접속은 AWS 콘솔의 Session Manager를 쓴다.
+- 배포하는 동안 API가 수십 초 끊길 수 있다.
+- DB 마이그레이션은 되돌리지 않는다.
+- GitHub 변수 `AWS_DEPLOY_ROLE_ARN`이 없으면 배포 단계는 건너뛴다. 지우면 자동 배포가 멈춘다.
+
+## 처음 한 번 준비 (레포 주인이 직접)
+비용이 드는 자원을 만든다. EC2(`t3.small`), 디스크 20GB, 공인 IP는 켜 두는 동안 계속 과금된다. 시작하기 전에 AWS Budgets로 예산 알림을 만든다.
+
+1. **Vercel**: `danyeoolgae-front` 레포를 가져와 배포하고 주소를 확인한다. 이때는 API가 없어 로그인되지 않는다.
+2. **AWS**: 서울 리전(`ap-northeast-2`)의 CloudFormation에서 `infra/deploy/aws.yml`을 올려 스택을 만든다. `FrontUrl`에 1의 주소를 끝의 `/` 없이 넣는다. 도메인이 없으면 `ApiDomain`은 비운다(`<IP>.sslip.io`를 쓴다).
+3. **GitHub**: `danyeoolgae` → Settings → Secrets and variables → Actions → **Variables**에 스택의 Outputs 값을 넣는다.
+   | 변수 | Outputs |
+   |---|---|
+   | `ECR_REPOSITORY` | `ImageRepository` |
+   | `EC2_INSTANCE_ID` | `InstanceId` |
+   | `AWS_DEPLOY_ROLE_ARN` | `DeployRoleArn` (마지막에 넣는다) |
+4. **첫 배포**: Actions에서 `main`의 최근 CI를 다시 실행한다. 끝나면 `ApiBaseUrl` 뒤에 `/health`를 붙여 열어 본다.
+5. **화면 연결**: Vercel 환경 변수 `VITE_API_BASE_URL`에 `ApiBaseUrl` 값을 넣고 다시 배포한다.
+6. **워커**: IAM 사용자 `WorkerUserName`의 액세스 키를 만들어 GPU 서버에만 둔다. 아래 환경 변수를 넣고 `worker/`에서 `python -m app.main`을 실행한다.
+   - `API_BASE_URL`: `ApiBaseUrl`에서 `/api/v1`을 뺀 주소
+   - `S3_BUCKET`, `SQS_QUEUE_URL`, `AWS_REGION=ap-northeast-2`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+   - `WORKER_API_TOKEN`: 서버의 `/opt/danyeoolgae/.env`에 있는 값
+   - `BEHAVIOR_WEIGHTS`: `best.pt` 경로
+
+키와 토큰은 대화창, 이슈, 커밋에 붙여 넣지 않는다.
+
+## 운영 메모
+- 서버의 설정은 `/opt/danyeoolgae/.env`에 있다. 화면 주소를 바꾸면 스택의 `FrontUrl`(S3 CORS)과 `.env`의 `APP_PUBLIC_URL`을 함께 바꾸고 다시 배포한다.
+- 허용한 화면 주소는 하나다. Vercel의 PR 미리보기 주소에서는 API를 부를 수 없다.
+- **스택을 갱신하기 전에 변경 세트에서 `Server`가 교체(Replacement)되는지 확인한다.** 교체되면 DB가 사라지므로 먼저 백업한다.
+  ```bash
+  docker exec danyeoolgae-postgres-1 pg_dump -U danyeoolgae danyeoolgae > backup.sql
+  ```
+- 쓰지 않을 때는 스택을 삭제한다. 영상이 든 S3 버킷은 남으므로 따로 비우고 지운다.
+- 영상 보관 기간(S008)은 아직 적용하지 않았다.

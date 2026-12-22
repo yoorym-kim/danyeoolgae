@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# CI에서 배포 구성을 실제로 띄워 본다: 새 버전 배포, HTTPS 응답, 실패한 버전의 되돌리기.
+# 사용법: smoke.sh <API 이미지>
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(mktemp -d)
+export ROOT
+cat > "$ROOT/.env" <<EOF
+API_DOMAIN=localhost
+APP_PUBLIC_URL=https://front.example
+AWS_REGION=ap-northeast-2
+S3_BUCKET=smoke
+SQS_QUEUE_URL=https://sqs.ap-northeast-2.amazonaws.com/000000000000/smoke
+DB_PASSWORD=$(openssl rand -hex 24)
+JWT_SECRET=$(openssl rand -hex 48)
+WORKER_API_TOKEN=$(openssl rand -hex 32)
+EOF
+release() { mkdir -p "$ROOT/$1" && cp "$here/compose.yml" "$ROOT/$1/" && bash "$here/deploy.sh" "$ROOT/$1" "$2"; }
+healthy() { curl -kfsS --retry 10 --retry-delay 2 --retry-all-errors https://localhost/api/v1/health; echo; }
+
+release good "$1"
+healthy
+[ "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/actuator/health)" = 404 ]  # /api 밖은 공개하지 않는다
+
+printf 'FROM %s\nENTRYPOINT ["false"]\n' "$1" | docker build -q -t broken -
+if WAIT_SEC=30 release bad broken; then echo "실패한 버전이 배포 성공으로 처리됐습니다."; exit 1; fi
+[ "$(readlink "$ROOT/current")" = "$ROOT/good" ]
+healthy
+echo "배포와 되돌리기 확인 완료"
