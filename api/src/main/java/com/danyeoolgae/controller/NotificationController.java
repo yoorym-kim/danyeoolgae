@@ -32,7 +32,7 @@ public class NotificationController {
         this.household = household;
     }
 
-    static final String CREATED_AT = "알림 생성 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss)";
+    static final String CREATED_AT = "알림 생성 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss, 소수 초가 붙을 수 있음)";
 
     public record NotificationItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long notificationId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ANALYSIS_DONE", "ANALYSIS_FAILED", "BASELINE_DEVIATION"}) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long sessionId,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long petId,

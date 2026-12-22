@@ -49,7 +49,7 @@ public class SessionController {
     private final SessionMetricsRepository metrics;
     private final Clock clock;
     static final int CLOCK_SKEW_MINUTES = 5; // 기기 시계 오차 허용
-    static final String STARTED_AT = "세션 시작 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss)";
+    static final String STARTED_AT = "세션 시작 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss, 소수 초가 붙을 수 있음)";
 
     public SessionController(SessionRepository sessions, SessionPetRepository sessionPets, SceneRepository scenes,
                              PetRepository pets, CurrentHousehold household, SessionEventService eventService,
