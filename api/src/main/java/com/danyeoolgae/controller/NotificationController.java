@@ -7,10 +7,10 @@ import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.repository.PetRepository;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -32,6 +32,18 @@ public class NotificationController {
         this.household = household;
     }
 
+    static final String CREATED_AT = "알림 생성 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss, 소수 초가 붙을 수 있음)";
+
+    public record NotificationItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long notificationId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ANALYSIS_DONE", "ANALYSIS_FAILED", "BASELINE_DEVIATION"}) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long sessionId,
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long petId,
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = CREATED_AT) LocalDateTime createdAt, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean read) {}
+    public record NotificationPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<NotificationItem> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
+    public record Alert(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long alertId,
+                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"BASELINE_DEVIATION"}) String reason,
+                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"calmDelay", "onsetEarliness", "doorZoneRatio", "pacingScore"}) String metric,
+                        @JsonProperty("zScore") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Double zScore, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = CREATED_AT) LocalDateTime createdAt) {}
+    public record AlertPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Alert> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
+
     private static Boolean readFilter(String status) {
         if (status == null) return null;
         return switch (status) {
@@ -46,14 +58,13 @@ public class NotificationController {
     }
 
     @GetMapping("/users/me/notifications")
-    public ApiResponse<Map<String, Object>> list(@AuthenticationPrincipal Long userId,
+    public ApiResponse<NotificationPage> list(@AuthenticationPrincipal Long userId,
                                                  @RequestParam(required = false) String type,
                                                  @RequestParam(required = false) String status,
                                                  @RequestParam(defaultValue = "0") int page,
                                                  @RequestParam(defaultValue = "20") int size) {
         Page<Notification> p = repo.search(userId, type, readFilter(status), page(page, size));
-        return ApiResponse.ok(Map.of("items", p.getContent().stream().map(this::item).toList(),
-            "page", p.getNumber(), "totalElements", p.getTotalElements()));
+        return ApiResponse.ok(new NotificationPage(p.getContent().stream().map(this::item).toList(), p.getNumber(), p.getTotalElements()));
     }
 
     @PutMapping("/users/me/notifications/{id}/read")
@@ -65,33 +76,20 @@ public class NotificationController {
     }
 
     @GetMapping("/pets/{petId}/alerts")
-    public ApiResponse<Map<String, Object>> alerts(@AuthenticationPrincipal Long userId, @PathVariable Long petId,
+    public ApiResponse<AlertPage> alerts(@AuthenticationPrincipal Long userId, @PathVariable Long petId,
                                                    @RequestParam(required = false) String status,
                                                    @RequestParam(defaultValue = "0") int page,
                                                    @RequestParam(defaultValue = "20") int size) {
         pets.findByIdAndHouseholdId(petId, household.idOf(userId))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PET_NOT_FOUND", "반려동물을 찾을 수 없습니다."));
         Page<Notification> p = repo.deviationsOfPet(userId, petId, readFilter(status), page(page, size));
-        List<Map<String, Object>> items = p.getContent().stream().map(n -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("alertId", n.getId());
-            m.put("reason", "BASELINE_DEVIATION");
-            m.put("metric", n.getMetric());
-            m.put("zScore", n.getZScore());
-            m.put("sessionId", n.getSessionId());
-            m.put("createdAt", n.getCreatedAt());
-            return m;
-        }).toList();
-        return ApiResponse.ok(Map.of("items", items, "page", p.getNumber(), "totalElements", p.getTotalElements()));
+        List<Alert> items = p.getContent().stream()
+            .map(n -> new Alert(n.getId(), "BASELINE_DEVIATION", n.getMetric(), n.getZScore(), n.getSessionId(), n.getCreatedAt()))
+            .toList();
+        return ApiResponse.ok(new AlertPage(items, p.getNumber(), p.getTotalElements()));
     }
 
-    private Map<String, Object> item(Notification n) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("notificationId", n.getId());
-        m.put("type", n.getType());
-        m.put("sessionId", n.getSessionId());
-        m.put("createdAt", n.getCreatedAt());
-        m.put("read", n.isRead());
-        return m;
+    private NotificationItem item(Notification n) {
+        return new NotificationItem(n.getId(), n.getType(), n.getSessionId(), n.getPetId(), n.getCreatedAt(), n.isRead());
     }
 }

@@ -22,5 +22,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
         + " and (:read is null or n.read = :read) order by n.id desc")
     Page<Notification> deviationsOfPet(@Param("uid") Long uid, @Param("petId") Long petId, @Param("read") Boolean read, Pageable pageable);
 
+    boolean existsBySessionIdAndPetIdAndType(Long sessionId, Long petId, String type);
+
     boolean existsByHouseholdIdAndPetIdAndTypeAndCreatedAtAfter(Long householdId, Long petId, String type, LocalDateTime after);
 }

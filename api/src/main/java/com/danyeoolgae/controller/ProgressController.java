@@ -6,9 +6,9 @@ import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.repository.PetRepository;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,8 +32,10 @@ public class ProgressController {
         this.household = household;
     }
 
+    public record Progress(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> points) {}
+
     @GetMapping
-    public ApiResponse<Map<String, Object>> get(@AuthenticationPrincipal Long userId, @PathVariable Long petId,
+    public ApiResponse<Progress> get(@AuthenticationPrincipal Long userId, @PathVariable Long petId,
                                                 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                                 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                                 @RequestParam(defaultValue = "WEEK") String unit) {
@@ -42,6 +44,6 @@ public class ProgressController {
         if (to.isBefore(from) || !List.of("WEEK", "DAY").contains(unit)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RANGE", "기간 또는 단위가 올바르지 않습니다.");
         }
-        return ApiResponse.ok(Map.of("points", progress.points(petId, from, to, unit.equals("WEEK"))));
+        return ApiResponse.ok(new Progress(progress.points(petId, from, to, unit.equals("WEEK"))));
     }
 }

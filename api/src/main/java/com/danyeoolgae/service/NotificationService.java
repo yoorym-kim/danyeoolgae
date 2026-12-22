@@ -1,10 +1,12 @@
 package com.danyeoolgae.service;
 
+import com.danyeoolgae.config.TimeConfig;
 import com.danyeoolgae.entity.Notification;
 import com.danyeoolgae.repository.NotificationRepository;
 
 import com.danyeoolgae.entity.HouseholdMember;
 import com.danyeoolgae.repository.HouseholdMemberRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
@@ -17,21 +19,27 @@ public class NotificationService {
 
     private final NotificationRepository repo;
     private final HouseholdMemberRepository members;
+    private final Clock clock;
 
-    public NotificationService(NotificationRepository repo, HouseholdMemberRepository members) {
+    public NotificationService(NotificationRepository repo, HouseholdMemberRepository members, Clock clock) {
         this.repo = repo;
         this.members = members;
+        this.clock = clock;
     }
+
+    /** 알림 시각과 쿨다운 비교가 같은 기준(한국 시각)을 쓰도록 여기서만 만든다. */
+    private LocalDateTime now() { return LocalDateTime.now(clock.withZone(TimeConfig.KOREA)); }
 
     /** 분석 완료·실패는 학습 기간과 무관하게 보낸다. */
     public void analysisFinished(Long householdId, Long sessionId, Long petId, boolean ok) {
         fanOut(householdId, ok ? "ANALYSIS_DONE" : "ANALYSIS_FAILED", sessionId, petId, null, null);
     }
 
-    /** 기준선 이탈 알림. 쿨다운 안에 같은 반려동물에게 이미 보냈다면 보내지 않는다. */
+    /** 기준선 이탈 알림. 같은 세션·반려동물은 한 번만, 쿨다운 안에 같은 반려동물에게 이미 보냈어도 보내지 않는다. */
     public boolean baselineDeviation(Long householdId, Long sessionId, Long petId, String metric, double z) {
+        if (sessionId != null && repo.existsBySessionIdAndPetIdAndType(sessionId, petId, "BASELINE_DEVIATION")) return false;
         if (repo.existsByHouseholdIdAndPetIdAndTypeAndCreatedAtAfter(householdId, petId, "BASELINE_DEVIATION",
-            LocalDateTime.now().minus(DEVIATION_COOLDOWN))) {
+            now().minus(DEVIATION_COOLDOWN))) {
             return false;
         }
         fanOut(householdId, "BASELINE_DEVIATION", sessionId, petId, metric, z);
@@ -39,8 +47,9 @@ public class NotificationService {
     }
 
     private void fanOut(Long householdId, String type, Long sessionId, Long petId, String metric, Double z) {
+        LocalDateTime createdAt = now();
         for (HouseholdMember m : members.findByHouseholdId(householdId)) {
-            repo.save(new Notification(m.getUserId(), householdId, type, sessionId, petId, metric, z));
+            repo.save(new Notification(m.getUserId(), householdId, type, sessionId, petId, metric, z, createdAt));
         }
     }
 }

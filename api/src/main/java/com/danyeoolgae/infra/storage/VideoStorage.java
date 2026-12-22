@@ -12,6 +12,9 @@ public interface VideoStorage {
     /** 파트 하나를 올릴 presigned URL. 같은 번호를 다시 요청하면 새 URL이며 업로드는 덮어쓰기다. */
     String presignPart(String objectKey, String uploadId, int partNumber, int ttlSeconds);
 
+    /** 읽기용 presigned URL(트랙 썸네일). */
+    String presignGet(String objectKey, int ttlSeconds);
+
     /** 완료. 파트 ETag가 맞지 않으면 {@link EtagMismatchException}. */
     void complete(String objectKey, String uploadId, List<Part> parts);
 
