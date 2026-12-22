@@ -234,10 +234,33 @@ class TrackAssignmentTest {
         assertEquals("STABLE", item.path("grade").asText());
         assertEquals(om.readTree("[{\"petId\":" + h.a + ",\"grade\":\"STABLE\"}]"), item.path("petGrades"));
 
-        long noTracks = upload(h, h.a + "," + h.b);
-        result(noTracks, "", "", "");
-        assertEquals(false, listItem(h, noTracks).path("needsAssignment").asBoolean());
-        assertEquals("PETS_NOT_ASSIGNED", report(h, noTracks, "").code());
+    }
+
+    /** 트랙이 하나도 없으면 지정할 것이 없으므로 아이마다 점수 없는 UNKNOWN으로 끝낸다. */
+    @Test
+    void P004_multiPetSessionWithoutTracksIsUnknownForEveryPet() throws Exception {
+        Home h = home("ta9@example.com");
+        long sid = upload(h, h.a + "," + h.b);
+        result(sid, "", "", "");
+        assertEquals(2, metricRows(sid));
+        for (long pet : new long[] {h.a, h.b}) {
+            for (String view : new String[] {"/summary", "/report"}) {
+                Reply r = send(h.token, get("/api/v1/sessions/" + sid + view + "?petId=" + pet), null);
+                assertEquals(200, r.status, view);
+                assertEquals("UNKNOWN", r.data().path("grade").asText(), view);
+                assertTrue(r.data().path("anxietyIndex").isNull(), view);
+            }
+        }
+        JsonNode item = listItem(h, sid);
+        assertEquals(false, item.path("needsAssignment").asBoolean());
+        assertTrue(item.path("grade").isNull());
+        assertEquals(om.readTree("[{\"petId\":" + h.a + ",\"grade\":\"UNKNOWN\"},{\"petId\":" + h.b + ",\"grade\":\"UNKNOWN\"}]"),
+            item.path("petGrades"));
+        // 빈 지정을 보내도 UNKNOWN 행은 남는다
+        assertEquals(200, assign(h.token, sid).status);
+        assertEquals(2, metricRows(sid));
+        assertEquals(0, send(h.token, get("/api/v1/pets/" + h.a + "/progress?from=2026-03-01&to=2026-03-09"), null)
+            .data().path("points").size());
     }
 
     @Test

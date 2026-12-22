@@ -6,6 +6,7 @@ import com.danyeoolgae.service.analysis.AnxietyScorer;
 import com.danyeoolgae.repository.SessionMetricsRepository;
 import com.danyeoolgae.service.analysis.Features;
 import com.danyeoolgae.service.analysis.MetricsCalculator;
+import com.danyeoolgae.service.analysis.Tracks;
 
 import com.danyeoolgae.service.NotificationService;
 import com.danyeoolgae.entity.Session;
@@ -17,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -40,10 +42,16 @@ public class MetricsService {
     /**
      * 분석 결과를 받은 트랜잭션 안에서 호출한다. 여러 마리 세션은 누구 기록인지 알 수 없으므로
      * 계산하지 않고, 보호자가 지정하면 {@link #compute}로 아이별로 계산한다.
+     * 트랙이 하나도 없으면 지정할 것이 없으므로 아이마다 점수 없는 UNKNOWN 행을 저장한다.
      */
     public void computeAndStore(Session session, JsonNode result, int durationSec) {
         var pets = sessionPets.findBySessionIdIn(List.of(session.getId()));
-        if (pets.size() == 1) compute(session, pets.get(0).getPetId(), result, durationSec);
+        if (pets.size() == 1) {
+            compute(session, pets.get(0).getPetId(), result, durationSec);
+        } else if (Tracks.summarize(result).isEmpty()) {
+            JsonNode nothing = Tracks.merge(result, Set.of());
+            pets.forEach(p -> compute(session, p.getPetId(), nothing, durationSec));
+        }
     }
 
     /** 한 아이의 결과(트랙 하나로 합친 것)로 지표를 저장한다. 이미 있으면 건너뛴다. */
