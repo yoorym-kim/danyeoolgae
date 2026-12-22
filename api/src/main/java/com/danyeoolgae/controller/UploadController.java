@@ -11,13 +11,13 @@ import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.infra.storage.EtagMismatchException;
 import com.danyeoolgae.infra.storage.VideoStorage;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -53,10 +53,15 @@ public class UploadController {
     public record PartIn(@NotNull Integer partNumber, @NotBlank String etag) {}
     public record CompleteRequest(@NotEmpty @Valid List<PartIn> parts) {}
 
+    public record UploadStarted(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String uploadId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int partSize, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalParts) {}
+    public record PartUrl(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int partNumber, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String url, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int expiresIn) {}
+    public record PartUrls(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PartUrl> urls) {}
+    public record UploadCompleted(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean duplicate) {}
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public ApiResponse<Map<String, Object>> start(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+    public ApiResponse<UploadStarted> start(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                   @Valid @RequestBody StartRequest r) {
         Session s = find(userId, id);
         if (!Set.of("video/mp4", "video/quicktime").contains(r.contentType())) {
@@ -70,11 +75,11 @@ public class UploadController {
         int total = (int) ((r.sizeBytes() + PART_SIZE - 1) / PART_SIZE);
         String uploadId = storage.start(key, r.contentType());
         s.startUpload(key, uploadId, r.contentType(), r.sizeBytes(), PART_SIZE, total);
-        return ApiResponse.ok(Map.of("uploadId", uploadId, "partSize", PART_SIZE, "totalParts", total));
+        return ApiResponse.ok(new UploadStarted(uploadId, PART_SIZE, total));
     }
 
     @PostMapping("/part-urls")
-    public ApiResponse<Map<String, Object>> partUrls(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+    public ApiResponse<PartUrls> partUrls(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                      @Valid @RequestBody PartUrlsRequest r) {
         Session s = find(userId, id);
         if (s.getStatus() != SessionStatus.PLANNED || s.getUploadId() == null) throw invalidState();
@@ -83,22 +88,21 @@ public class UploadController {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PART_NUMBER", "파트 번호는 1~" + s.getTotalParts() + " 이어야 합니다.");
             }
         }
-        List<Map<String, Object>> urls = r.partNumbers().stream().distinct().map(n -> Map.<String, Object>of(
-            "partNumber", n,
-            "url", storage.presignPart(s.getObjectKey(), s.getUploadId(), n, PART_URL_TTL),
-            "expiresIn", PART_URL_TTL)).toList();
-        return ApiResponse.ok(Map.of("urls", urls));
+        List<PartUrl> urls = r.partNumbers().stream().distinct()
+            .map(n -> new PartUrl(n, storage.presignPart(s.getObjectKey(), s.getUploadId(), n, PART_URL_TTL), PART_URL_TTL))
+            .toList();
+        return ApiResponse.ok(new PartUrls(urls));
     }
 
     /** 멱등: 이미 완료된 세션에 같은 요청을 다시 보내면 duplicate=true로 현재 상태를 돌려준다. */
     @PostMapping("/complete")
     @Transactional
-    public ApiResponse<Map<String, Object>> complete(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+    public ApiResponse<UploadCompleted> complete(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                      @Valid @RequestBody CompleteRequest r) {
         Session s = find(userId, id);
         if (s.getUploadId() == null) throw invalidState();
         if (s.getStatus() != SessionStatus.PLANNED) {
-            return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus(), "duplicate", true));
+            return ApiResponse.ok(new UploadCompleted(s.getId(), s.getStatus(), true));
         }
         Set<Integer> given = r.parts().stream().map(PartIn::partNumber).collect(Collectors.toCollection(TreeSet::new));
         if (given.stream().anyMatch(n -> n < 1 || n > s.getTotalParts())) {
@@ -117,7 +121,7 @@ public class UploadController {
         s.moveTo(SessionStatus.ENDED);
         outbox.save(new OutboxEvent("ANALYSIS_REQUESTED",
             "{\"sessionId\":" + s.getId() + ",\"objectKey\":\"" + s.getObjectKey() + "\"}"));
-        return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus(), "duplicate", false));
+        return ApiResponse.ok(new UploadCompleted(s.getId(), s.getStatus(), false));
     }
 
     @DeleteMapping

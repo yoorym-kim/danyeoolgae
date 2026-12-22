@@ -53,13 +53,16 @@ public class SessionController {
 
     public record CreateSession(@NotNull Long sceneId, @NotEmpty List<Long> petIds, @NotBlank String mode,
                                 @Min(1) @Max(720) Integer plannedMinutes, LocalDateTime startedAt) {}
+    public record SessionCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status) {}
+    public record SessionDetail(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double progress,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String modelVersion) {}
     public record Item(Long sessionId, List<Long> petIds, SessionStatus status, String grade, LocalDateTime startedAt) {}
     public record PageDto(List<Item> items, int page, long totalElements) {}
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public ApiResponse<Map<String, Object>> create(@AuthenticationPrincipal Long userId, @Valid @RequestBody CreateSession r) {
+    public ApiResponse<SessionCreated> create(@AuthenticationPrincipal Long userId, @Valid @RequestBody CreateSession r) {
         Long hid = household.idOf(userId);
         if (!"UPLOAD".equals(r.mode())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "현재는 UPLOAD 모드만 지원합니다(LIVE는 준비 중).");
@@ -73,20 +76,14 @@ public class SessionController {
         Session s = sessions.save(new Session(hid, r.sceneId(), r.mode(), r.plannedMinutes(),
             r.startedAt() != null ? r.startedAt() : LocalDateTime.now()));
         r.petIds().stream().distinct().forEach(id -> sessionPets.save(new SessionPet(s.getId(), id)));
-        return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus()));
+        return ApiResponse.ok(new SessionCreated(s.getId(), s.getStatus()));
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<Map<String, Object>> detail(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+    public ApiResponse<SessionDetail> detail(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         Session s = sessions.findByIdAndHouseholdId(id, household.idOf(userId))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
-        Map<String, Object> m = new java.util.LinkedHashMap<>();
-        m.put("sessionId", s.getId());
-        m.put("status", s.getStatus());
-        m.put("progress", s.getProgress());
-        m.put("mode", s.getMode());
-        m.put("modelVersion", s.getModelVersion());
-        return ApiResponse.ok(m);
+        return ApiResponse.ok(new SessionDetail(s.getId(), s.getStatus(), s.getProgress(), s.getMode(), s.getModelVersion()));
     }
 
     @GetMapping("/{id}/events")
