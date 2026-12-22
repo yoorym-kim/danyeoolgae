@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class ReportContractTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;
+    @Autowired jakarta.persistence.EntityManagerFactory emf;
 
     private String token;
     private long scene;
@@ -155,16 +156,38 @@ class ReportContractTest {
             + "\"clips\":[]}");
     }
 
+    /** 세션 수가 늘어도 목록 조회의 쿼리 수는 같아야 한다(N+1 방지). */
+    @Test
+    void S006_sessionListQueryCountDoesNotGrowWithSessions() throws Exception {
+        signUp("rc5@example.com");
+        analyzed("2026-03-03T10:00:00", "러그", 600);
+        analyzed("2026-03-04T10:00:00", "러그", 600);
+        var stats = emf.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            send(get("/api/v1/sessions?size=1"), null);
+            long one = stats.getPrepareStatementCount();
+            stats.clear();
+            send(get("/api/v1/sessions?size=2"), null);
+            long two = stats.getPrepareStatementCount();
+            org.junit.jupiter.api.Assertions.assertTrue(one > 0, "통계가 수집되지 않음");
+            assertEquals(one, two);
+        } finally {
+            stats.setStatisticsEnabled(false);
+        }
+    }
+
     private static String item(int n, String status, String grade, String day) {
         return "{\"sessionId\":#" + n + ",\"petIds\":[#PET],\"status\":\"" + status + "\",\"grade\":" + grade
             + ",\"startedAt\":\"2026-03-" + day + "T10:00:00\"}";
     }
 
     @Test
-    void S006_sessionListJsonIsFixed() throws Exception {
+    void S006_sessionListFillsGradeAndNullBeforeAnalysis() throws Exception {
         seed("rc3@example.com");
         assertData("/api/v1/sessions?size=3", "{\"items\":[" + item(6, "PLANNED", "null", "12") + ","
-            + item(5, "ANALYZED", "null", "11") + "," + item(4, "ANALYZED", "null", "10") + "],\"page\":0,\"totalElements\":6}");
+            + item(5, "ANALYZED", "\"UNKNOWN\"", "11") + "," + item(4, "ANALYZED", "\"STABLE\"", "10") + "],\"page\":0,\"totalElements\":6}");
     }
 
     @Test

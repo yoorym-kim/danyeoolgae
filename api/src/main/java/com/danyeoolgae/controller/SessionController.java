@@ -1,6 +1,8 @@
 package com.danyeoolgae.controller;
 
 import com.danyeoolgae.entity.Session;
+import com.danyeoolgae.entity.SessionMetrics;
+import com.danyeoolgae.repository.SessionMetricsRepository;
 import com.danyeoolgae.entity.SessionPet;
 import com.danyeoolgae.entity.SessionStatus;
 import com.danyeoolgae.repository.SessionPetRepository;
@@ -40,15 +42,18 @@ public class SessionController {
     private final PetRepository pets;
     private final CurrentHousehold household;
     private final SessionEventService eventService;
+    private final SessionMetricsRepository metrics;
 
     public SessionController(SessionRepository sessions, SessionPetRepository sessionPets, SceneRepository scenes,
-                             PetRepository pets, CurrentHousehold household, SessionEventService eventService) {
+                             PetRepository pets, CurrentHousehold household, SessionEventService eventService,
+                             SessionMetricsRepository metrics) {
         this.sessions = sessions;
         this.sessionPets = sessionPets;
         this.scenes = scenes;
         this.pets = pets;
         this.household = household;
         this.eventService = eventService;
+        this.metrics = metrics;
     }
 
     public record CreateSession(@NotNull Long sceneId, @NotEmpty List<Long> petIds, @NotBlank String mode,
@@ -110,11 +115,15 @@ public class SessionController {
                                      @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "20") int size) {
         Page<Session> p = sessions.search(household.idOf(userId), status, petId, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
+        List<Long> ids = p.getContent().stream().map(Session::getId).toList();
         Map<Long, List<Long>> petsBySession = sessionPets
-            .findBySessionIdIn(p.getContent().stream().map(Session::getId).toList()).stream()
+            .findBySessionIdIn(ids).stream()
             .collect(Collectors.groupingBy(SessionPet::getSessionId, Collectors.mapping(SessionPet::getPetId, Collectors.toList())));
+        // 지표는 분석이 끝난 세션에만 있다. 한 번에 가져와 세션마다 조회하지 않는다.
+        Map<Long, String> gradeBySession = metrics.findBySessionIdIn(ids).stream()
+            .collect(Collectors.toMap(SessionMetrics::getSessionId, SessionMetrics::getGrade));
         List<Item> items = p.getContent().stream().map(s -> new Item(s.getId(),
-            petsBySession.getOrDefault(s.getId(), List.of()), s.getStatus(), null, s.getStartedAt())).toList();
+            petsBySession.getOrDefault(s.getId(), List.of()), s.getStatus(), gradeBySession.get(s.getId()), s.getStartedAt())).toList();
         return ApiResponse.ok(new PageDto(items, p.getNumber(), p.getTotalElements()));
     }
 }
