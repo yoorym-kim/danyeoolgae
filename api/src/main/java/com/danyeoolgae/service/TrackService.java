@@ -94,7 +94,10 @@ public class TrackService {
             if (!pets.contains(e.getValue())) throw invalid("이 세션의 반려동물이 아닙니다.");
             next.put(e.getKey(), e.getValue());
         }
-        if (next.equals(assigned(s.getId()))) return view(s.getId(), payload, next);
+        // 지표 행의 아이까지 지정과 맞아야 '변화 없음'이다. 예전의 첫째 아이 행은 지정이 비어 있어도 지운다.
+        boolean unchanged = next.equals(assigned(s.getId())) && metrics.findBySessionId(s.getId()).stream()
+            .map(SessionMetrics::getPetId).collect(Collectors.toSet()).equals(Set.copyOf(next.values()));
+        if (unchanged) return view(s.getId(), payload, next);
 
         int durationSec = durationOf(result, payload);
         assignments.deleteBySessionId(s.getId());

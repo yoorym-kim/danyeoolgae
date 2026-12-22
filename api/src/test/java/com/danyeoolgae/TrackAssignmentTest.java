@@ -7,12 +7,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.danyeoolgae.infra.storage.FakeVideoStorage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -273,6 +275,40 @@ class TrackAssignmentTest {
         assign(h.token, sid, 2, h.b);
         assertEquals(1, metricRows(sid));
         assertEquals(h.b, report(h, sid, "").data().path("petId").asLong());
+    }
+
+    /** 첫째 아이 기준의 예전 행은 '전부 무시'로도 지워져야 한다. */
+    @Test
+    void P004_ignoringEveryTrackRemovesLegacyRow() throws Exception {
+        Home h = home("ta8@example.com");
+        long sid = twoDogSession(h);
+        jdbc.update("insert into session_metrics(session_id, pet_id, duration_sec, door_zone_ratio, pacing_score, anxiety_index, grade,"
+            + " learning, zone_stay_json, created_at) values (?, ?, 1800, 0, 0, 10, 'STABLE', true, '{}', current_timestamp)", sid, h.a);
+        assertEquals(200, assign(h.token, sid, 1, null, 2, null).status);
+        assertEquals(0, metricRows(sid));
+        assertTrue(listItem(h, sid).path("needsAssignment").asBoolean());
+    }
+
+    /** 길이를 저장하기 전에 분석한 세션은 마이그레이션이 지표 행의 길이를 옮겨, 행을 지운 뒤에도 같은 길이로 계산한다. */
+    @Test
+    void P004_migrationBackfillsDurationFromExistingMetrics() {
+        String url = "jdbc:h2:mem:p004_upgrade;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+        var old = Flyway.configure().dataSource(url, "sa", "").target("6").load();
+        old.migrate();
+        JdbcTemplate db = new JdbcTemplate(new DriverManagerDataSource(url, "sa", ""));
+        db.execute("insert into households(name, created_at) values ('h', current_timestamp)");
+        db.execute("insert into pets(household_id, name, species, created_at) values (1, 'p', 'DOG', current_timestamp)");
+        db.execute("insert into scenes(household_id, name, created_at) values (1, 's', current_timestamp)");
+        db.execute("insert into sessions(household_id, scene_id, mode, status, started_at, created_at)"
+            + " values (1, 1, 'UPLOAD', 'ANALYZED', current_timestamp, current_timestamp)");
+        db.execute("insert into analysis_results(session_id, idempotency_key, model_version, payload, created_at)"
+            + " values (1, 'k', 'v1', '{}', current_timestamp)");
+        db.execute("insert into session_metrics(session_id, pet_id, duration_sec, grade, learning, zone_stay_json, created_at)"
+            + " values (1, 1, 1800, 'STABLE', true, '{}', current_timestamp)");
+
+        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+
+        assertEquals(1800, db.queryForObject("select duration_sec from analysis_results", Integer.class));
     }
 
     @Test
