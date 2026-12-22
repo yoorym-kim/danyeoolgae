@@ -42,7 +42,7 @@ def test_box_jitter_is_not_movement():
     assert [(e["label"], e["startSec"], e["endSec"]) for e in r["events"]] == [("STILL", 0, 300)]
 
 
-def test_v001_single_dog_survives_id_switch_and_short_miss():
+def test_v002_single_dog_survives_id_switch_and_short_miss():
     frames = video(300, lambda t: [] if 100 <= t < 130 else [box(0.7, track=1 if t < 100 else 8)])
     r = summarize(300, frames, [RUG], 1)
     assert [t["trackId"] for t in r["tracks"]] == [1]
