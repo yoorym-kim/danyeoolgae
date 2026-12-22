@@ -76,4 +76,27 @@ class NotificationContractTest {
     private String item(long id, String type) {
         return "{\"notificationId\":" + id + ",\"type\":\"" + type + "\",\"sessionId\":null,\"createdAt\":\"T\",\"read\":false}";
     }
+
+    @Test
+    void N008_N001_openApiExposesFieldsEnumsAndNullable() throws Exception {
+        JsonNode schemas = send(get("/api/v1/docs"), null).at("/components/schemas");
+        assertFields(schemas, "NotificationPage", "items,page,totalElements");
+        assertFields(schemas, "NotificationItem", "notificationId,type,sessionId,createdAt,read");
+        assertFields(schemas, "AlertPage", "items,page,totalElements");
+        assertFields(schemas, "Alert", "alertId,reason,metric,zScore,sessionId,createdAt");
+        assertEquals(om.readTree("[\"ANALYSIS_DONE\",\"ANALYSIS_FAILED\",\"BASELINE_DEVIATION\"]"), schemas.at("/NotificationItem/properties/type/enum"));
+        assertEquals(om.readTree("[\"calmDelay\",\"onsetEarliness\",\"doorZoneRatio\",\"pacingScore\"]"), schemas.at("/Alert/properties/metric/enum"));
+        assertTrue(schemas.at("/NotificationItem/properties/sessionId/nullable").asBoolean());
+    }
+
+    /** 모든 필드가 있고 required인지 확인한다. */
+    private void assertFields(JsonNode schemas, String name, String fields) {
+        java.util.Set<String> expected = java.util.Set.of(fields.split(","));
+        java.util.Set<String> properties = new java.util.HashSet<>();
+        schemas.at("/" + name + "/properties").fieldNames().forEachRemaining(properties::add);
+        assertEquals(expected, properties, name);
+        java.util.Set<String> required = new java.util.HashSet<>();
+        schemas.at("/" + name + "/required").forEach(n -> required.add(n.asText()));
+        assertEquals(expected, required, name + " required");
+    }
 }
