@@ -67,7 +67,8 @@ public class SessionController {
                                 @Schema(description = STARTED_AT + ". 생략하면 현재 시각") LocalDateTime startedAt) {}
     public record SessionCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status) {}
     public record SessionDetail(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double progress,
-                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String modelVersion) {}
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String modelVersion,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = STARTED_AT) LocalDateTime startedAt) {}
     public record Item(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Long> petIds, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status,
                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade,
                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = STARTED_AT) LocalDateTime startedAt) {}
@@ -101,7 +102,7 @@ public class SessionController {
     public ApiResponse<SessionDetail> detail(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         Session s = sessions.findByIdAndHouseholdId(id, household.idOf(userId))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
-        return ApiResponse.ok(new SessionDetail(s.getId(), s.getStatus(), s.getProgress(), s.getMode(), s.getModelVersion()));
+        return ApiResponse.ok(new SessionDetail(s.getId(), s.getStatus(), s.getProgress(), s.getMode(), s.getModelVersion(), s.getStartedAt()));
     }
 
     @GetMapping("/{id}/events")

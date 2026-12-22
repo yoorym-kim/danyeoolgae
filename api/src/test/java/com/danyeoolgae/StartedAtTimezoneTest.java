@@ -90,8 +90,9 @@ class StartedAtTimezoneTest {
     @Test
     void S001_defaultStartedAtIsKoreaTimeEvenOnUtcServer() throws Exception {
         signUp("tz1@example.com");
-        create(null);
+        long sid = create(null).at("/data/sessionId").asLong();
         assertEquals("2026-03-09T00:30:00", send(get("/api/v1/sessions"), null).at("/data/items/0/startedAt").asText());
+        assertEquals("2026-03-09T00:30:00", send(get("/api/v1/sessions/" + sid), null).at("/data/startedAt").asText());
     }
 
     @Test
@@ -120,9 +121,11 @@ class StartedAtTimezoneTest {
     }
 
     @Test
-    void S001_openApiSaysStartedAtIsKoreaTime() throws Exception {
+    void S001_S006_openApiSaysStartedAtIsKoreaTime() throws Exception {
         JsonNode schemas = send(get("/api/v1/docs"), null).at("/components/schemas");
-        for (String name : new String[] {"CreateSession", "Item"}) {
+        org.junit.jupiter.api.Assertions.assertTrue(
+            schemas.at("/SessionDetail/required").toString().contains("\"startedAt\""), "SessionDetail.startedAt required");
+        for (String name : new String[] {"CreateSession", "Item", "SessionDetail"}) {
             String description = schemas.path(name).at("/properties/startedAt/description").asText();
             org.junit.jupiter.api.Assertions.assertTrue(description.contains("한국 시각 기준, 시간대 없음"), name + ": " + description);
         }
