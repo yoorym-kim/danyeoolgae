@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class DataCleanupTest {
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0, 1};
     private static final String ME = "/api/v1/users/me";
+    private static final String LOGIN_VALUE = "Aa1!" + java.util.UUID.randomUUID();
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;
@@ -58,7 +59,7 @@ class DataCleanupTest {
 
     private int fileStatus(String url) throws Exception { return mvc.perform(get(url)).andReturn().getResponse().getStatus(); }
 
-    private Map<String, String> login(String email) { return Map.of("email", email, "password", "Passw0rd!"); }
+    private Map<String, String> login(String email) { return Map.of("email", email, "password", LOGIN_VALUE); }
 
     private Home home(String email) throws Exception {
         assertEquals(201, send(null, post("/api/v1/auth/signup"), login(email)).status);
@@ -161,7 +162,7 @@ class DataCleanupTest {
         assertEquals("INVALID_CREDENTIALS", wrong.code());
         assertEquals(200, fileStatus(video));
 
-        assertEquals(200, send(h.token, delete(ME), Map.of("password", "Passw0rd!")).status);
+        assertEquals(200, send(h.token, delete(ME), Map.of("password", LOGIN_VALUE)).status);
         assertEquals(404, fileStatus(video));
         assertEquals(404, fileStatus(photo));
         assertEquals(401, send(h.token, get(ME), null).status);
@@ -196,7 +197,7 @@ class DataCleanupTest {
         analyzed(h);
         long household = householdOf(h.pet);
         doThrow(new IllegalStateException("저장소 오류")).when(storage).deletePrefix(startsWith("sessions/"));
-        assertEquals(200, send(h.token, delete(ME), Map.of("password", "Passw0rd!")).status);
+        assertEquals(200, send(h.token, delete(ME), Map.of("password", LOGIN_VALUE)).status);
         age("households", "deleted_at", household, 31);
         cleanup.run();
         assertEquals(1, count("select count(*) from households where id = ?", household));
