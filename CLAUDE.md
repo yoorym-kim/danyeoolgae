@@ -5,9 +5,26 @@
 ## 구조
 - `api/` Spring Boot 3 (Java, JPA, Spring Batch), `worker/` Python (Ultralytics YOLO), `infra/` Docker Compose·배포 설정. 프론트엔드는 별도 레포 `danyeoolgae-front`. `api/`는 유형별 패키지(controller/service/repository/entity/config/global/infra).
 
+## 실행
+- API(내 PC, AWS 없이): `api/`에서 `./gradlew bootRun --args='--spring.profiles.active=local'`(Windows는 `.\gradlew.bat`). 메모리 DB라 끄면 데이터가 사라진다.
+- 시연 데이터: API를 띄운 뒤 레포 루트에서 `node infra/local-demo.mjs`.
+- 테스트: `api/`에서 `./gradlew test`, `worker/`에서 `python -m pytest -q`.
+- 화면은 프론트 레포에서 `npm run dev`.
+
+## 건드리지 않는 것
+- 이미 머지된 마이그레이션(`api/src/main/resources/db/migration/V*`, `api/src/main/java/db/migration/V*`): 고치지 않고 새 번호로 추가한다.
+- `.env`, `*.key`, `*.pem`, AI Hub 원본 데이터 폴더.
+- `main` 이력: 강제 푸시하지 않는다.
+
+## 라이브러리
+- 쓴다: Spring Data JPA, Flyway, jjwt, springdoc, AWS SDK v2(S3·SQS), Ultralytics YOLO.
+- 쓰지 않는다: WebSocket(열린 화면의 갱신은 SSE로 충분), 별도 프론트 서버(Next.js 등, 이슈 3). Redis는 알림량이 늘 때 도입한다.
+- 새 라이브러리는 이유를 이슈나 PR에 적고 추가한다.
+
 ## 규칙
 - 요구사항 ID(M001 등)를 커밋·PR·테스트 이름에 연결한다. API는 `/api/v1`, 응답은 `{"code","message","data"}`.
-- 브랜치: `main` 직접 푸시 금지, `feat/기능명`, `fix/버그명`. 커밋 접두사 `feat:` `fix:` `docs:` `style:` `refactor:`.
+- 브랜치: `main` 직접 푸시 금지, `feat/기능명`, `fix/버그명`. 커밋 접두사 `feat:` `fix:` `docs:` `style:` `refactor:`만 쓴다(`chore:`는 쓰지 않는다). 제목은 한 줄로 무엇을 왜 바꿨는지 적는다.
+- 작업 순서: `git switch main` → `git pull` → `git switch -c feat/기능명` → 커밋 → 푸시 → PR → 레포 주인이 확인하고 머지. PR 본문에 관련 이슈 번호(`#12`)와 요구사항 ID를 적는다.
 - 비밀 값(`.env`, `*.key`)은 절대 커밋하지 않는다. 새 환경 변수는 `.env.example`에 키만 추가한다.
 - 세션 상태 전이는 `PLANNED → ACTIVE → ENDED → ANALYZING → ANALYZED`(+`FAILED`)만 허용한다. 워커 결과는 멱등 키로 중복을 막는다.
 - 진단·치료·약물 안내를 하는 문구를 만들지 않는다. 불안지수는 그 아이의 평소 대비 상대 지표다.
