@@ -2,6 +2,7 @@ package com.danyeoolgae.entity;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -35,6 +36,15 @@ public class Pet {
         this.neutered = neutered;
         this.photoKey = photoKey;
         this.createdAt = LocalDateTime.now();
+    }
+
+    public void update(String name, String breed, LocalDate birthDate, BigDecimal weightKg, Boolean neutered) {
+        this.name = name;
+        this.breed = breed;
+        this.birthDate = birthDate;
+        // 컬럼(NUMERIC(4,1))과 같은 자리수로 맞춰, 수정 응답과 이후 조회가 같게 한다
+        this.weightKg = weightKg == null ? null : weightKg.setScale(1, RoundingMode.HALF_UP);
+        this.neutered = neutered;
     }
 
     public Long getId() { return id; }
