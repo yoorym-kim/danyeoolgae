@@ -1,0 +1,122 @@
+package com.danyeoolgae.service;
+
+import com.danyeoolgae.config.TimeConfig;
+import com.danyeoolgae.infra.storage.VideoStorage;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 저장소의 영상·캡처·사진과 탈퇴한 계정을 지운다(S008, M003).
+ * 파일을 지운 뒤에 지웠다고 기록하므로, 중간에 실패하면 다음 주기에 다시 지운다.
+ */
+@Service
+public class DataCleanup {
+    /** 탈퇴한 뒤 계정 정보까지 지우는 데 걸리는 기간. */
+    public static final int ACCOUNT_DAYS = 30;
+    private static final Logger log = LoggerFactory.getLogger(DataCleanup.class);
+
+    /** 가구에 속한 행. 외래 키가 가리키는 쪽을 나중에 지운다. */
+    private static final List<String> HOUSEHOLD_ROWS = List.of(
+        "delete from notifications where household_id = ?",
+        "delete from share_links where report_id in (select id from share_reports where household_id = ?)",
+        "delete from share_reports where household_id = ?",
+        "delete from track_assignments where session_id in (select id from sessions where household_id = ?)",
+        "delete from session_metrics where session_id in (select id from sessions where household_id = ?)",
+        "delete from analysis_results where session_id in (select id from sessions where household_id = ?)",
+        "delete from session_pets where session_id in (select id from sessions where household_id = ?)",
+        "delete from sessions where household_id = ?",
+        "delete from zones where scene_id in (select id from scenes where household_id = ?)",
+        "delete from scenes where household_id = ?",
+        "delete from pets where household_id = ?",
+        "delete from household_members where household_id = ?",
+        "delete from households where id = ?");
+
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+    private final VideoStorage storage;
+    private final Clock clock;
+    private final int videoDays;
+
+    public DataCleanup(JdbcTemplate jdbc, TransactionTemplate tx, VideoStorage storage, Clock clock,
+                       @Value("${app.retention.video-days}") int videoDays) {
+        if (videoDays < 1) throw new IllegalArgumentException("영상 보관 기간은 1일 이상이어야 합니다.");
+        this.jdbc = jdbc;
+        this.tx = tx;
+        this.storage = storage;
+        this.clock = clock;
+        this.videoDays = videoDays;
+    }
+
+    /** 영상이 지워지는 시각. createdAt은 한국 시각. */
+    public LocalDateTime videoExpiresAt(LocalDateTime createdAt) { return createdAt.plusDays(videoDays); }
+
+    @Scheduled(initialDelayString = "${app.retention.initial-delay-ms:60000}", fixedDelayString = "${app.retention.interval-ms:3600000}")
+    public void run() {
+        LocalDateTime now = LocalDateTime.now(clock.withZone(TimeConfig.KOREA));
+        // PLANNED는 완성된 파일이 없다. 올리다 만 파트는 버킷 수명주기 규칙이 지운다
+        jdbc.queryForList("select id from sessions where files_deleted_at is null and object_key is not null and status <> 'PLANNED' and created_at <= ?",
+            Long.class, Timestamp.valueOf(now.minusDays(videoDays))).forEach(id -> deleteSessionFiles(id, now));
+        jdbc.queryForList("select id from households where deleted_at is not null", Long.class).forEach(this::deleteHouseholdFiles);
+        jdbc.queryForList("select id from households where deleted_at <= ?", Long.class, Timestamp.valueOf(now.minusDays(ACCOUNT_DAYS)))
+            .forEach(this::purge);
+    }
+
+    /** 탈퇴한 가구의 파일을 모두 지운다. 실패한 것은 다음 주기에 다시 시도한다. */
+    public void deleteHouseholdFiles(Long householdId) {
+        LocalDateTime now = LocalDateTime.now(clock.withZone(TimeConfig.KOREA));
+        jdbc.query("select id, object_key, upload_id from sessions where household_id = ? and status = 'PLANNED' and upload_id is not null and files_deleted_at is null",
+            (rs, i) -> new String[] {rs.getString("object_key"), rs.getString("upload_id")}, householdId)
+            .forEach(u -> attempt("업로드 " + u[0], () -> storage.abort(u[0], u[1])));
+        // 탈퇴할 때 분석 중이던 영상은 워커가 캡처를 뒤늦게 올릴 수 있어, 한 시간이 지난 뒤에 지웠다고 기록한다
+        jdbc.query("select s.id, s.status = 'ANALYZING' and h.deleted_at > ? as late from sessions s join households h on h.id = s.household_id"
+                + " where s.household_id = ? and s.files_deleted_at is null",
+            (rs, i) -> new Object[] {rs.getLong("id"), rs.getBoolean("late")}, Timestamp.valueOf(now.minusHours(1)), householdId)
+            .forEach(s -> deleteSessionFiles((Long) s[0], (Boolean) s[1] ? null : now));
+        jdbc.queryForList("select id from pets where household_id = ? and photo_key is not null", Long.class, householdId)
+            .forEach(id -> attempt("사진 " + id, () -> {
+                storage.deletePrefix("pets/" + id + "/");
+                jdbc.update("update pets set photo_key = null where id = ?", id);
+            }));
+    }
+
+    /** @param markAt null이면 지웠다고 기록하지 않아 다음 주기에 다시 지운다. */
+    private void deleteSessionFiles(Long id, LocalDateTime markAt) {
+        attempt("세션 " + id, () -> {
+            storage.deletePrefix("sessions/" + id + "/");
+            if (markAt != null) jdbc.update("update sessions set files_deleted_at = ? where id = ?", Timestamp.valueOf(markAt), id);
+        });
+    }
+
+    private void purge(Long householdId) {
+        // 지우지 못한 파일이 있으면 어느 세션 것인지 잃지 않도록 행을 남겨 둔다
+        Integer left = jdbc.queryForObject("select (select count(*) from sessions where household_id = ? and files_deleted_at is null)"
+            + " + (select count(*) from pets where household_id = ? and photo_key is not null)", Integer.class, householdId, householdId);
+        if (left != null && left > 0) return;
+        attempt("가구 " + householdId, () -> tx.executeWithoutResult(t -> {
+            List<Long> users = jdbc.queryForList("select user_id from household_members where household_id = ?", Long.class, householdId);
+            for (String sql : HOUSEHOLD_ROWS) jdbc.update(sql, householdId);
+            for (Long user : users) {
+                jdbc.update("delete from refresh_tokens where user_id = ?", user);
+                jdbc.update("delete from users where id = ?", user);
+            }
+        }));
+    }
+
+    /** 하나가 실패해도 나머지는 지운다. */
+    private void attempt(String what, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            log.warn("{} 삭제 실패, 다음 주기에 다시 시도합니다.", what, e);
+        }
+    }
+}

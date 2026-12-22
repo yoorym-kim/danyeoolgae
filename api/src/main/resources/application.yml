@@ -29,6 +29,8 @@ app:
     type: ${QUEUE_TYPE:sqs}
     url: ${SQS_QUEUE_URL:}
     region: ${AWS_REGION:ap-northeast-2}
+  retention:
+    video-days: ${VIDEO_RETENTION_DAYS:30}  # 원본 영상과 캡처 보관 기간. 바꾸면 화면 안내(프론트 constants)도 함께 바꾼다
   worker:
     token: ${WORKER_API_TOKEN}
 

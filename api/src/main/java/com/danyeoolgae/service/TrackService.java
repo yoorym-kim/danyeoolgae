@@ -67,7 +67,7 @@ public class TrackService {
     public List<Track> tracks(Long householdId, Long sessionId) {
         Session s = sessions.findByIdAndHouseholdId(sessionId, householdId).orElseThrow(TrackService::sessionNotFound);
         requireAnalyzed(s);
-        return view(s.getId(), payload(result(s.getId())), assigned(s.getId()));
+        return view(s, payload(result(s.getId())), assigned(s.getId()));
     }
 
     /**
@@ -98,7 +98,7 @@ public class TrackService {
         // 지표 행의 아이까지 지정과 맞아야 '변화 없음'이다. 예전의 첫째 아이 행은 지정이 비어 있어도 지운다.
         boolean unchanged = next.equals(assigned(s.getId())) && metrics.findBySessionId(s.getId()).stream()
             .map(SessionMetrics::getPetId).collect(Collectors.toSet()).equals(Set.copyOf(next.values()));
-        if (unchanged) return view(s.getId(), payload, next);
+        if (unchanged) return view(s, payload, next);
 
         int durationSec = durationOf(result, payload);
         assignments.deleteBySessionId(s.getId());
@@ -107,13 +107,13 @@ public class TrackService {
         Map<Long, Set<Integer>> byPet = new TreeMap<>();
         next.forEach((track, pet) -> byPet.computeIfAbsent(pet, k -> new LinkedHashSet<>()).add(track));
         byPet.forEach((pet, tracks) -> metricsService.compute(s, pet, Tracks.merge(payload, tracks), durationSec));
-        return view(s.getId(), payload, next);
+        return view(s, payload, next);
     }
 
-    private List<Track> view(Long sessionId, JsonNode payload, Map<Integer, Long> assigned) {
+    private List<Track> view(Session s, JsonNode payload, Map<Integer, Long> assigned) {
         List<Track> out = new ArrayList<>();
         Tracks.summarize(payload).values().forEach(t -> out.add(new Track(t.trackId(), assigned.get(t.trackId()),
-            t.visibleSec(), t.firstSeenSec(), storage.presignSessionFile(sessionId, t.thumbnailKey(), THUMBNAIL_TTL))));
+            t.visibleSec(), t.firstSeenSec(), s.getFilesDeletedAt() != null ? null : storage.presignSessionFile(s.getId(), t.thumbnailKey(), THUMBNAIL_TTL))));
         return out;
     }
 

@@ -119,4 +119,15 @@ public class LocalVideoStorage implements VideoStorage {
             throw new UncheckedIOException(e);
         }
     }
+
+    @Override
+    public void deletePrefix(String prefix) {
+        Path dir = pathOf(prefix);
+        if (!Files.exists(dir)) return;
+        try (Stream<Path> files = Files.walk(dir)) {
+            for (Path p : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(p);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 }

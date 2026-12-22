@@ -10,6 +10,7 @@ import com.danyeoolgae.entity.Zone;
 import com.danyeoolgae.entity.AnalysisResult;
 import com.danyeoolgae.repository.AnalysisResultRepository;
 import com.danyeoolgae.entity.Session;
+import com.danyeoolgae.repository.HouseholdRepository;
 import com.danyeoolgae.repository.SessionRepository;
 import com.danyeoolgae.entity.SessionStatus;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -41,10 +42,11 @@ public class WorkerInternalController {
     private final NotificationService notifications;
     private final SessionPetRepository sessionPets;
     private final ZoneRepository zones;
+    private final HouseholdRepository households;
     private final byte[] token;
 
     public WorkerInternalController(SessionRepository sessions, AnalysisResultRepository results, ObjectMapper om, MetricsService metrics,
-                                    NotificationService notifications, SessionPetRepository sessionPets, ZoneRepository zones,
+                                    NotificationService notifications, SessionPetRepository sessionPets, ZoneRepository zones, HouseholdRepository households,
                                     @Value("${app.worker.token}") String token) {
         this.sessions = sessions;
         this.results = results;
@@ -53,6 +55,7 @@ public class WorkerInternalController {
         this.notifications = notifications;
         this.sessionPets = sessionPets;
         this.zones = zones;
+        this.households = households;
         this.token = token.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -154,8 +157,10 @@ public class WorkerInternalController {
         if (!ok) throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "내부 API 인증에 실패했습니다.");
     }
 
+    /** 탈퇴했거나 영상을 지운 세션은 없는 것으로 답해, 분석 중이던 워커를 멈춘다. */
     private Session find(Long id) {
-        return sessions.findById(id)
+        return sessions.findById(id).filter(s -> s.getFilesDeletedAt() == null)
+            .filter(s -> households.findById(s.getHouseholdId()).filter(h -> !h.isDeleted()).isPresent())
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
     }
 

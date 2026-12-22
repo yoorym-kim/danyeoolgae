@@ -107,7 +107,7 @@ public class SessionController {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "우리 가구의 반려동물이 아닙니다."));
         }
         Session s = sessions.save(new Session(hid, r.sceneId(), r.mode(), r.plannedMinutes(),
-            r.startedAt() != null ? r.startedAt() : now));
+            r.startedAt() != null ? r.startedAt() : now, now));
         r.petIds().stream().distinct().forEach(id -> sessionPets.save(new SessionPet(s.getId(), id)));
         return ApiResponse.ok(new SessionCreated(s.getId(), s.getStatus()));
     }

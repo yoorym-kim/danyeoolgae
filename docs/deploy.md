@@ -47,4 +47,4 @@
   docker exec danyeoolgae-postgres-1 pg_dump -U danyeoolgae danyeoolgae > backup.sql
   ```
 - 쓰지 않을 때는 스택을 삭제한다. 영상이 든 S3 버킷은 남으므로 따로 비우고 지운다.
-- 영상 보관 기간(S008)은 아직 적용하지 않았다.
+- 원본 영상과 캡처는 올린 지 30일이 지나면 API 서버가 지운다. 기간은 서버 `.env`의 `VIDEO_RETENTION_DAYS`로 바꾼다.
