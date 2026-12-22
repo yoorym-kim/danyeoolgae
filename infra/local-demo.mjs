@@ -1,6 +1,11 @@
 // 로컬 화면 확인용 시연 데이터. 실제 분석 결과가 아니라 지어낸 값이다.
 // 백엔드를 local 프로필로 띄운 뒤 실행: node infra/local-demo.mjs
-const API = 'http://127.0.0.1:8080/api/v1'
+// 리포트에서 영상 구간 재생까지 보려면 30분 안팎의 mp4를 함께 준다: node infra/local-demo.mjs 영상.mp4
+import { readFile, stat } from 'node:fs/promises'
+
+const HOST = 'http://127.0.0.1:8080'
+const API = `${HOST}/api/v1`
+const VIDEO = process.argv[2]
 const EMAIL = 'demo@example.com'
 const PASSWORD = 'Demo1234!'
 const DURATION = 1800
@@ -19,13 +24,40 @@ async function call(method, path, body, headers = {}) {
 const worker = (method, id, path, body) =>
   call(method, `/internal/sessions/${id}/${path}`, body, { 'X-Worker-Token': 'local-worker-token' })
 
+/** local 프로필의 임시 폴더 저장소에 올리고 ETag를 돌려준다. */
+async function putFile(url, body) {
+  const res = await fetch(HOST + url, { method: 'PUT', body })
+  if (!res.ok) throw new Error(`PUT ${url} → ${res.status}`)
+  return res.headers.get('etag')
+}
+
+/** 근거 장면 자리에 넣는 그림. 실제 워커는 영상에서 캡처한 사진을 올린다. */
+function scene({ label, startSec, zone }) {
+  const lying = label === 'LYING' || label === 'SITTING'
+  const [x, y] = zone === '러그' ? [430, 285] : [150, lying ? 275 : 235]
+  const time = `${String(Math.floor(startSec / 60)).padStart(2, '0')}:${String(startSec % 60).padStart(2, '0')}`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#e9dff1"/><rect y="250" width="640" height="110" fill="#d6c8e6"/>
+<rect x="50" y="50" width="130" height="215" rx="6" fill="#6d435a"/><circle cx="160" cy="160" r="6" fill="#ffe6e8"/><ellipse cx="430" cy="310" rx="150" ry="28" fill="#ff6978" opacity=".55"/>
+<g transform="translate(${x} ${y})" fill="#f3dcc0"><ellipse cx="0" cy="${lying ? 8 : 0}" rx="58" ry="${lying ? 20 : 26}"/><circle cx="-56" cy="${lying ? 0 : -24}" r="24"/><path d="M-72 ${lying ? -14 : -38}l4-26 18 16zM52 ${lying ? 4 : -8}q26-10 24-30" stroke="#d9ad7c" stroke-width="8" stroke-linecap="round" fill="#d9ad7c"/>
+${lying ? '' : '<path d="M-36 18v38M-14 22v36M20 22v36M42 16v40" stroke="#f3dcc0" stroke-width="13" stroke-linecap="round"/>'}<circle cx="-64" cy="${lying ? -3 : -27}" r="4" fill="#340068"/></g>
+${label === 'PACING' ? '<path d="M240 205h70m0 0-16-12m16 12-16 12M310 255h-70m0 0 16-12m-16 12 16 12" stroke="#340068" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' : ''}
+<text x="620" y="40" text-anchor="end" font-family="sans-serif" font-size="22" fill="#340068">시연용 그림 ${time}</text></svg>`
+}
+
 /** 며칠 전 오전 10시(한국 시각). 시간대 표시 없이 보낸다. */
 const daysAgo = (n) => new Date(Date.now() + 9 * 3600e3 - n * 86400e3).toISOString().slice(0, 10) + 'T10:00:00'
 
 async function upload(sceneId, petIds, days) {
   const { sessionId } = await call('POST', '/sessions', { sceneId, petIds, mode: 'UPLOAD', plannedMinutes: 30, startedAt: daysAgo(days) })
-  const { uploadId } = await call('POST', `/sessions/${sessionId}/upload`, { contentType: 'video/mp4', sizeBytes: 1000 })
-  await call('POST', `/sessions/${sessionId}/upload/complete`, { parts: [{ partNumber: 1, etag: `etag-${uploadId}-1` }] })
+  // 영상을 주지 않으면 재생할 수 없는 빈 파일로 상태만 만든다
+  const video = VIDEO ? await readFile(VIDEO) : Buffer.from('demo')
+  const { partSize, totalParts } = await call('POST', `/sessions/${sessionId}/upload`, { contentType: 'video/mp4', sizeBytes: video.length })
+  const parts = []
+  for (let n = 1; n <= totalParts; n++) {
+    const { urls } = await call('POST', `/sessions/${sessionId}/upload/part-urls`, { partNumbers: [n] })
+    parts.push({ partNumber: n, etag: await putFile(urls[0].url, video.subarray((n - 1) * partSize, n * partSize)) })
+  }
+  await call('POST', `/sessions/${sessionId}/upload/complete`, { parts })
   return sessionId
 }
 
@@ -42,6 +74,10 @@ function track(trackId, { calm, pacing, door, turns }) {
 /** 아이 한 마리당 결과 하나. 트랙 번호는 1부터 붙인다. */
 async function analyze(id, ...results) {
   const tracks = results.map((r, i) => track(i + 1, r))
+  for (const e of tracks.flatMap((t) => t.events)) {
+    e.snapshotKey = `sessions/${id}/evidence/${e.trackId}-${e.startSec}.svg`
+    await putFile(`/api/v1/local-storage/${e.snapshotKey}`, scene(e))
+  }
   await worker('POST', id, 'analysis-start')
   await worker('POST', id, 'analysis-result', {
     idempotencyKey: `demo-${id}`, modelVersion: 'demo', durationSec: DURATION,
@@ -51,6 +87,7 @@ async function analyze(id, ...results) {
 }
 
 async function main() {
+  if (VIDEO) await stat(VIDEO).catch(() => { throw new Error(`영상을 찾을 수 없습니다: ${VIDEO}`) })
   try {
     await call('POST', '/auth/signup', { email: EMAIL, password: PASSWORD, nickname: '시연용' })
   } catch (e) {
@@ -58,8 +95,14 @@ async function main() {
     throw e
   }
   token = (await call('POST', '/auth/login', { email: EMAIL, password: PASSWORD })).accessToken
-  const { petId } = await call('POST', '/pets', { name: '보리', species: 'DOG' })
-  const { petId: chocoId } = await call('POST', '/pets', { name: '초코', species: 'DOG' })
+  const { petId } = await call('POST', '/pets', { name: '보리', species: 'DOG', breed: '시바견', birthDate: '2021-04-12', weightKg: 9.2, neutered: true })
+  const { petId: chocoId } = await call('POST', '/pets', { name: '초코', species: 'DOG', breed: '푸들', birthDate: '2023-09-03', weightKg: 4.6, neutered: false })
+  for (const [id, file] of [[petId, 'bori'], [chocoId, 'choco']]) {
+    const res = await fetch(`${API}/pets/${id}/photo`, {
+      method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/png' }, body: await readFile(new URL(`demo/${file}.png`, import.meta.url)),
+    })
+    if (!res.ok) throw new Error(`사진 등록 → ${res.status}`)
+  }
   const { sceneId } = await call('POST', '/scenes', { name: '거실' })
   await call('PUT', `/scenes/${sceneId}/zones`, { zones: [
     { name: '현관', polygon: [[0.02, 0.1], [0.28, 0.1], [0.28, 0.75], [0.02, 0.75]], origin: 'MANUAL' },

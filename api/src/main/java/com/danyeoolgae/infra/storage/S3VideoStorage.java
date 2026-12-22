@@ -7,7 +7,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
@@ -76,5 +79,15 @@ public class S3VideoStorage implements VideoStorage {
     public void abort(String objectKey, String uploadId) {
         s3.abortMultipartUpload(AbortMultipartUploadRequest.builder()
             .bucket(bucket).key(objectKey).uploadId(uploadId).build());
+    }
+
+    @Override
+    public void put(String objectKey, String contentType, byte[] bytes) {
+        s3.putObject(PutObjectRequest.builder().bucket(bucket).key(objectKey).contentType(contentType).build(), RequestBody.fromBytes(bytes));
+    }
+
+    @Override
+    public void delete(String objectKey) {
+        s3.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(objectKey).build());
     }
 }

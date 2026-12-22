@@ -113,14 +113,8 @@ public class TrackService {
     private List<Track> view(Long sessionId, JsonNode payload, Map<Integer, Long> assigned) {
         List<Track> out = new ArrayList<>();
         Tracks.summarize(payload).values().forEach(t -> out.add(new Track(t.trackId(), assigned.get(t.trackId()),
-            t.visibleSec(), t.firstSeenSec(), thumbnail(sessionId, t.thumbnailKey()))));
+            t.visibleSec(), t.firstSeenSec(), storage.presignSessionFile(sessionId, t.thumbnailKey(), THUMBNAIL_TTL))));
         return out;
-    }
-
-    /** 워커가 준 키라도 그 세션의 접두사 밖이면 서명하지 않는다. */
-    private String thumbnail(Long sessionId, String key) {
-        if (key == null || !key.startsWith("sessions/" + sessionId + "/") || key.contains("..")) return null;
-        return storage.presignGet(key, THUMBNAIL_TTL);
     }
 
     private Map<Integer, Long> assigned(Long sessionId) {

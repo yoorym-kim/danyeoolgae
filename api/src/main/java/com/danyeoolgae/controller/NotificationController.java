@@ -38,6 +38,7 @@ public class NotificationController {
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long petId,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = CREATED_AT) LocalDateTime createdAt, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean read) {}
     public record NotificationPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<NotificationItem> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
+    public record ReadAll(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int updated) {}
     public record Alert(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long alertId,
                         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"BASELINE_DEVIATION"}) String reason,
                         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"calmDelay", "onsetEarliness", "doorZoneRatio", "pacingScore"}) String metric,
@@ -73,6 +74,13 @@ public class NotificationController {
         repo.findByIdAndUserId(id, userId)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "알림을 찾을 수 없습니다.")).markRead();
         return ApiResponse.ok(null);
+    }
+
+    /** 읽지 않은 내 알림을 모두 읽음으로. 다시 불러도 안전하다. */
+    @PutMapping("/users/me/notifications/read")
+    @Transactional
+    public ApiResponse<ReadAll> readAll(@AuthenticationPrincipal Long userId) {
+        return ApiResponse.ok(new ReadAll(repo.markAllRead(userId)));
     }
 
     @GetMapping("/pets/{petId}/alerts")

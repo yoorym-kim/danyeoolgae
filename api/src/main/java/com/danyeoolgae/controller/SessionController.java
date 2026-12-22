@@ -103,7 +103,7 @@ public class SessionController {
         scenes.findByIdAndHouseholdId(r.sceneId(), hid)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SCENE_NOT_FOUND", "장면을 찾을 수 없습니다."));
         for (Long petId : r.petIds()) {
-            pets.findByIdAndHouseholdId(petId, hid)
+            pets.findByIdAndHouseholdIdAndDeletedAtIsNull(petId, hid)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "우리 가구의 반려동물이 아닙니다."));
         }
         Session s = sessions.save(new Session(hid, r.sceneId(), r.mode(), r.plannedMinutes(),

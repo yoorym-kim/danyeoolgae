@@ -9,7 +9,7 @@
   "durationSec": 1800,
   "tracks":  [{"trackId": 1, "distance": 30.0, "turns": 60, "thumbnailKey": "sessions/100/tracks/1.jpg"}],
   "events":  [
-    {"trackId": 1, "type": "STATE", "label": "PACING", "startSec": 0, "endSec": 120, "zone": "현관"},
+    {"trackId": 1, "type": "STATE", "label": "PACING", "startSec": 0, "endSec": 120, "zone": "현관", "snapshotKey": "sessions/100/evidence/1-0.jpg"},
     {"trackId": 1, "type": "ABNORMAL", "startSec": 300, "endSec": 330}
   ],
   "placeStats": [{"trackId": 1, "zone": "현관", "seconds": 180}]
@@ -25,6 +25,7 @@
 | `events[]` | `type`은 `STATE`(행동 구간) 또는 `ABNORMAL`(이상행동 신호) |
 | `events[].label` | `STATE`일 때 `LYING` `SITTING` `STANDING` `WALKING` `PACING` |
 | `events[].zone` | 그 구간의 구역 이름(장면에 지정한 구역). 없으면 생략 |
+| `events[].snapshotKey` | 선택. 그 구간을 보여 주는 캡처의 S3 키. 접두사 규칙은 `thumbnailKey`와 같다. 리포트의 근거 장면(`GET /sessions/{id}/evidence`)에 쓰고, 없으면 화면이 영상의 그 시각을 보여 준다 |
 | `placeStats[]` | 개체별 구역 체류 시간(초) |
 
 - 한 마리 세션은 상태 구간이 가장 긴 트랙을 그 개체로 본다.
@@ -32,6 +33,7 @@
 - 여러 마리 세션에 트랙이 하나도 없으면 지정 없이 아이마다 점수 없는 `UNKNOWN`으로 저장한다(기준선·이탈 알림에 쓰지 않는다).
 - 지정 화면의 `visibleSec`는 그 트랙 `STATE` 구간의 합, `firstSeenSec`는 첫 이벤트 시작 시각이다. 그래서 워커는 보이는 모든 구간을 `STATE`로 보내야 한다.
 - 다시 지정하면 그 세션의 지표만 새로 계산한다. 뒤 세션에 이미 저장된 기준선은 다시 계산하지 않고, 이미 나간 이탈 알림도 남는다.
+- 근거 장면은 지표와 같은 규칙으로 서버가 고른다: 불안 신호 시작, 문 앞에 가장 오래 머문 구간, 가장 오래 서성인 구간, 첫 이상행동 신호, 진정 시작.
 - `events`가 비어 있으면 점수를 만들지 않고 등급 `UNKNOWN`으로 저장한다.
 - 같은 `idempotencyKey`로 다시 보내면 서버가 무시한다.
 - 안정 판정(눕기·앉기 5분 이상), 문 구역(이름에 "현관" 또는 "문"), 가중치와 일반 기준값은 제안값이며 자체 영상으로 보정한다.
