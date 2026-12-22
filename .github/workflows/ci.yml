@@ -16,7 +16,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew test
+      - run: ./gradlew test bootJar
+      # 실제 PostgreSQL과 배포 구성으로 띄워 본다
+      - run: docker build -t danyeoolgae-api:ci . && ../infra/deploy/smoke.sh danyeoolgae-api:ci
   worker:
     runs-on: ubuntu-latest
     defaults:
@@ -29,3 +31,35 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
+  # main에 머지되고 테스트를 통과하면 API를 배포한다. 준비 순서는 docs/deploy.md. 변수를 넣기 전에는 건너뛴다
+  deploy:
+    needs: [api, worker]
+    if: github.event_name == 'push' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    concurrency: { group: deploy }
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      IMAGE: ${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+      INSTANCE: ${{ vars.EC2_INSTANCE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew bootJar
+        working-directory: api
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-northeast-2
+      - name: 이미지 올리기
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGE%%/*}"
+          docker build -t "$IMAGE" api
+          docker push "$IMAGE"
+      - name: 서버에 배포
+        run: bash infra/deploy/release.sh

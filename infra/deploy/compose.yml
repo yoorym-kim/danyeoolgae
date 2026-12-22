@@ -1,0 +1,68 @@
+# 배포 서버(EC2)에서 deploy.sh가 실행한다. 값은 서버의 /opt/danyeoolgae/.env에 있다.
+name: danyeoolgae
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+services:
+  postgres:
+    image: public.ecr.aws/docker/library/postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: danyeoolgae
+      POSTGRES_USER: danyeoolgae
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U danyeoolgae -d danyeoolgae"]
+      interval: 5s
+      retries: 12
+    logging: *logging
+  api:
+    image: ${API_IMAGE:?}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx768m
+      DB_URL: jdbc:postgresql://postgres:5432/danyeoolgae
+      DB_USER: danyeoolgae
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      WORKER_API_TOKEN: ${WORKER_API_TOKEN:?}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:?}
+      AWS_REGION: ${AWS_REGION:?}
+      S3_BUCKET: ${S3_BUCKET:?}
+      SQS_QUEUE_URL: ${SQS_QUEUE_URL:?}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 150s
+      start_interval: 3s
+    logging: *logging
+  caddy:  # HTTPS 인증서를 자동으로 발급하고 갱신한다
+    image: public.ecr.aws/docker/library/caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    configs: [{ source: caddyfile, target: /etc/caddy/Caddyfile }]
+    volumes: ["caddy:/data"]
+    logging: *logging
+configs:
+  caddyfile:
+    content: |
+      ${API_DOMAIN:?} {
+        encode gzip
+        handle /api/* {
+          reverse_proxy api:8080 {
+            lb_try_duration 30s
+          }
+        }
+        handle {
+          respond 404
+        }
+      }
+volumes:
+  pgdata:
+  caddy:
