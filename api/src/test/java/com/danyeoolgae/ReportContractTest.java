@@ -167,7 +167,7 @@ class ReportContractTest {
         seed("rc4@example.com");
         long report = send(post("/api/v1/pets/" + pet + "/reports"), "{\"fromDate\":\"2026-03-01\",\"toDate\":\"2026-03-09\"}")
             .at("/data/reportId").asLong();
-        assertData("/api/v1/reports/" + report, "{\"reportId\":" + report + ",\"fromDate\":\"2026-03-01\",\"toDate\":\"2026-03-09\","
+        assertData("/api/v1/reports/" + report, "{\"reportId\":" + report + ",\"petId\":#PET,\"sessionCount\":3,\"disclaimer\":\"기록과 참고 자료이며 전문가 상담을 권고합니다\",\"fromDate\":\"2026-03-01\",\"toDate\":\"2026-03-09\","
             + "\"trend\":[{\"weekStart\":\"2026-03-02\",\"sessions\":3,\"avgAnxietyOnsetSec\":null,\"avgAnxietyIndex\":0,\"stableRatio\":1.0}],"
             + "\"clips\":[]}");
     }
