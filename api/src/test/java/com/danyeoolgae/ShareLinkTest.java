@@ -64,7 +64,7 @@ class ShareLinkTest {
         String other = login("s2@example.com");
         long scene = body(call(t, "/api/v1/scenes", "{\"name\":\"거실\"}")).at("/data/sceneId").asLong();
         long pet = body(call(t, "/api/v1/pets", "{\"name\":\"보리\",\"species\":\"DOG\"}")).at("/data/petId").asLong();
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Seoul")); // startedAt 기본값과 같은 기준
         String range = "{\"fromDate\":\"" + today.minusDays(7) + "\",\"toDate\":\"" + today + "\"}";
 
         call(t, "/api/v1/pets/" + pet + "/reports", range).andExpect(status().isConflict())
@@ -104,7 +104,7 @@ class ShareLinkTest {
         JsonNode link2 = body(call(t, "/api/v1/reports/" + reportId + "/share-links", "{\"expiresInDays\":1,\"scope\":\"SUMMARY_WITH_CLIPS\"}"));
         String token2 = link2.at("/data/url").asText();
         token2 = token2.substring(token2.lastIndexOf('/') + 1);
-        jdbc.update("update share_links set expires_at = ? where id = ?", java.time.LocalDateTime.now().minusMinutes(1), link2.at("/data/linkId").asLong());
+        jdbc.update("update share_links set expires_at = ? where id = ?", java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1), link2.at("/data/linkId").asLong());
         mvc.perform(get("/api/v1/share/" + token2)).andExpect(status().isGone()).andExpect(jsonPath("$.code").value("LINK_EXPIRED"));
     }
 }
