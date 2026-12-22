@@ -23,8 +23,14 @@ public interface SessionMetricsRepository extends JpaRepository<SessionMetrics, 
 
     List<SessionMetrics> findBySessionIdIn(Collection<Long> sessionIds);
 
-    /** 기준선·비교용: 지표가 있는 이전 세션을 최신순으로. */
-    List<SessionMetrics> findByPetIdAndSessionIdLessThanAndAnxietyIndexNotNullOrderBySessionIdDesc(Long petId, Long sessionId);
+    /**
+     * 기준선·비교·연속 안정용: 이 외출보다 먼저 시작한(같은 시각이면 id가 작은) 외출의 지표를 최신순으로.
+     * 올린 순서가 아니라 시작 시각 기준이다.
+     */
+    @Query("select m from SessionMetrics m, Session s where m.sessionId = s.id and m.petId = :petId and m.anxietyIndex is not null"
+        + " and (s.startedAt < :startedAt or (s.startedAt = :startedAt and s.id < :sessionId))"
+        + " order by s.startedAt desc, s.id desc")
+    List<SessionMetrics> earlier(@Param("petId") Long petId, @Param("startedAt") LocalDateTime startedAt, @Param("sessionId") Long sessionId);
 
     /** 기간 안(세션 시작 시각 기준)에서 점수가 있는 세션의 지표와 시작 시각. */
     @Query("select m, s.startedAt from SessionMetrics m, Session s where m.sessionId = s.id and m.petId = :petId"

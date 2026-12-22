@@ -75,10 +75,11 @@ public class ReportController {
     @GetMapping("/summary")
     public ApiResponse<SessionSummary> summary(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                @RequestParam(required = false) Long petId) {
-        SessionMetrics m = load(userId, id, petId).metrics;
+        Loaded l = load(userId, id, petId);
+        SessionMetrics m = l.metrics;
         SummaryMetrics met = new SummaryMetrics(m.getCalmAfterSec(), m.getAnxietyOnsetSec(), m.getDoorZoneRatio(), m.getPacingScore());
         return ApiResponse.ok(new SessionSummary(id, m.getPetId(), m.getGrade(), m.isLearning(), met, m.getAnxietyIndex(),
-            new SuggestionType(suggestion(m, streak(m), null).type())));
+            new SuggestionType(suggestion(m, streak(m, l.session), null).type())));
     }
 
     @GetMapping("/report")
@@ -86,7 +87,7 @@ public class ReportController {
                                              @RequestParam(required = false) Long petId) {
         Loaded l = load(userId, id, petId);
         SessionMetrics m = l.metrics;
-        List<SessionMetrics> prev = metrics.findByPetIdAndSessionIdLessThanAndAnxietyIndexNotNullOrderBySessionIdDesc(m.getPetId(), id);
+        List<SessionMetrics> prev = metrics.earlier(m.getPetId(), l.session.getStartedAt(), id);
 
         Map<String, Integer> stay = metricsService.zoneStay(m);
         List<ZoneStay> zoneStay = new ArrayList<>();
@@ -94,7 +95,7 @@ public class ReportController {
 
         return ApiResponse.ok(new SessionReport(id, m.getPetId(), m.getGrade(), m.getAnxietyIndex(), m.isLearning(),
             new ReportCharts(metricBars(m), zoneStay), comparison(m, stay, prev.isEmpty() ? null : prev.get(0)),
-            List.of(suggestion(m, streak(m), l.session)), DISCLAIMER));
+            List.of(suggestion(m, streak(m, l.session), l.session)), DISCLAIMER));
     }
 
     private List<MetricBar> metricBars(SessionMetrics m) {
@@ -135,10 +136,10 @@ public class ReportController {
     }
 
     /** 이번 세션을 포함해 안정 등급이 연속된 횟수. */
-    private int streak(SessionMetrics m) {
+    private int streak(SessionMetrics m, Session session) {
         if (!"STABLE".equals(m.getGrade())) return 0;
         int n = 1;
-        for (SessionMetrics p : metrics.findByPetIdAndSessionIdLessThanAndAnxietyIndexNotNullOrderBySessionIdDesc(m.getPetId(), m.getSessionId())) {
+        for (SessionMetrics p : metrics.earlier(m.getPetId(), session.getStartedAt(), session.getId())) {
             if (!"STABLE".equals(p.getGrade())) break;
             n++;
         }
