@@ -16,13 +16,29 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** 요약·리포트(R009), 추세(R006), 목록(S006) 응답 JSON 전체를 고정한다. 없는 필드와 null도 구분한다. */
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector=com.danyeoolgae.ReportContractTest$ThreadQueryCounter")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class ReportContractTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;
-    @Autowired jakarta.persistence.EntityManagerFactory emf;
+
+    /** 요청 스레드의 SQL만 센다. 전역 통계는 OutboxPublisher의 주기 조회가 섞여 값이 흔들린다. */
+    public static class ThreadQueryCounter implements org.hibernate.resource.jdbc.spi.StatementInspector {
+        private static final ThreadLocal<int[]> COUNT = ThreadLocal.withInitial(() -> new int[1]);
+
+        @Override
+        public String inspect(String sql) {
+            COUNT.get()[0]++;
+            return sql;
+        }
+    }
+
+    private int queries(String url) throws Exception {
+        ThreadQueryCounter.COUNT.remove();
+        send(get(url), null); // MockMvc는 테스트 스레드에서 처리한다
+        return ThreadQueryCounter.COUNT.get()[0];
+    }
 
     private String token;
     private long scene;
@@ -162,20 +178,10 @@ class ReportContractTest {
         signUp("rc5@example.com");
         analyzed("2026-03-03T10:00:00", "러그", 600);
         analyzed("2026-03-04T10:00:00", "러그", 600);
-        var stats = emf.unwrap(org.hibernate.SessionFactory.class).getStatistics();
-        stats.setStatisticsEnabled(true);
-        try {
-            stats.clear();
-            send(get("/api/v1/sessions?size=1"), null);
-            long one = stats.getPrepareStatementCount();
-            stats.clear();
-            send(get("/api/v1/sessions?size=2"), null);
-            long two = stats.getPrepareStatementCount();
-            org.junit.jupiter.api.Assertions.assertTrue(one > 0, "통계가 수집되지 않음");
-            assertEquals(one, two);
-        } finally {
-            stats.setStatisticsEnabled(false);
-        }
+        int one = queries("/api/v1/sessions?size=1");
+        int two = queries("/api/v1/sessions?size=2");
+        org.junit.jupiter.api.Assertions.assertTrue(one > 0, "쿼리가 수집되지 않음");
+        assertEquals(one, two);
     }
 
     private static String item(int n, String status, String grade, String day) {
