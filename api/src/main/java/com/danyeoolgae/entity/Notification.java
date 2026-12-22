@@ -21,7 +21,8 @@ public class Notification {
 
     protected Notification() {}
 
-    public Notification(Long userId, Long householdId, String type, Long sessionId, Long petId, String metric, Double zScore) {
+    public Notification(Long userId, Long householdId, String type, Long sessionId, Long petId, String metric, Double zScore,
+                        LocalDateTime createdAt) {
         this.userId = userId;
         this.householdId = householdId;
         this.type = type;
@@ -29,7 +30,7 @@ public class Notification {
         this.petId = petId;
         this.metric = metric;
         this.zScore = zScore;
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = createdAt;
     }
 
     public Long getId() { return id; }

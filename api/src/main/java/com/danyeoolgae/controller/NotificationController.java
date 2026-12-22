@@ -32,14 +32,16 @@ public class NotificationController {
         this.household = household;
     }
 
+    static final String CREATED_AT = "알림 생성 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss)";
+
     public record NotificationItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long notificationId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ANALYSIS_DONE", "ANALYSIS_FAILED", "BASELINE_DEVIATION"}) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long sessionId,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long petId,
-                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime createdAt, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean read) {}
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = CREATED_AT) LocalDateTime createdAt, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean read) {}
     public record NotificationPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<NotificationItem> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
     public record Alert(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long alertId,
                         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"BASELINE_DEVIATION"}) String reason,
                         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"calmDelay", "onsetEarliness", "doorZoneRatio", "pacingScore"}) String metric,
-                        @JsonProperty("zScore") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Double zScore, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime createdAt) {}
+                        @JsonProperty("zScore") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Double zScore, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = CREATED_AT) LocalDateTime createdAt) {}
     public record AlertPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Alert> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
 
     private static Boolean readFilter(String status) {

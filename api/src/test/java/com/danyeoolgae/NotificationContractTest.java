@@ -61,9 +61,10 @@ class NotificationContractTest {
         long user = users.findAll().stream().filter(u -> u.getEmail().equals(email)).findFirst().orElseThrow().getId();
         long household = members.findByUserId(user).orElseThrow().getHouseholdId();
 
-        long done = notifications.save(new Notification(user, household, "ANALYSIS_DONE", null, pet, null, null)).getId();
-        long failed = notifications.save(new Notification(user, household, "ANALYSIS_FAILED", null, null, null, null)).getId();
-        long deviation = notifications.save(new Notification(user, household, "BASELINE_DEVIATION", null, pet, "pacingScore", 2.5)).getId();
+        var at = java.time.LocalDateTime.of(2026, 3, 3, 10, 0);
+        long done = notifications.save(new Notification(user, household, "ANALYSIS_DONE", null, pet, null, null, at)).getId();
+        long failed = notifications.save(new Notification(user, household, "ANALYSIS_FAILED", null, null, null, null, at)).getId();
+        long deviation = notifications.save(new Notification(user, household, "BASELINE_DEVIATION", null, pet, "pacingScore", 2.5, at)).getId();
 
         assertEquals(expected("{\"items\":["
             + item(deviation, "BASELINE_DEVIATION", pet) + "," + item(failed, "ANALYSIS_FAILED", null) + "," + item(done, "ANALYSIS_DONE", pet)
