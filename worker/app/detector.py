@@ -1,4 +1,4 @@
-"""V001 영상에서 개를 찾아 추적한다(Ultralytics YOLO + ByteTrack). 모델·영상 라이브러리는 실제로 분석할 때만 불러온다."""
+"""V002 영상에서 개를 찾아 추적한다(Ultralytics YOLO + ByteTrack). 모델·영상 라이브러리는 실제로 분석할 때만 불러온다."""
 import os
 from dataclasses import dataclass
 

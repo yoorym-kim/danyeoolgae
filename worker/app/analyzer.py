@@ -1,4 +1,4 @@
-"""영상 분석: 탐지·추적(V001) → 행동 분류(V003) → 이동·구역 체류(Z003) → 캡처. 결과 형식은 docs/analysis-result.md."""
+"""영상 분석: 탐지·추적(V002) → 행동 분류(V003) → 이동·구역 체류(Z003) → 캡처. 결과 형식은 docs/analysis-result.md."""
 import json
 import sys
 
