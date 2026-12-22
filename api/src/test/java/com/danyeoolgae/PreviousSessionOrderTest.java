@@ -71,7 +71,7 @@ class PreviousSessionOrderTest {
         JsonNode r = report(h, old);
         assertTrue(r.path("learning").asBoolean());
         assertTrue(r.at("/comparison/previousSessionId").isNull());
-        // 시각상 네 번째인 외출은 앞의 세 번(1·10·11일)으로 기준선을 만든다
+        // 앞선 외출이 3번 넘게 있는 외출(13일)은 기준선을 만든다
         assertEquals(false, report(h, visit(h, 13, 100)).path("learning").asBoolean());
     }
 
