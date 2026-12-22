@@ -18,3 +18,4 @@
 | 12/22 | S001 R006 startedAt 한국 시각 통일·미래 값 거부 (백엔드 세션) | Sonnet | 0 | 37개 통과(TZ=UTC, Asia/Seoul, UTC+14) | 기존 ShareLinkTest가 한국 시간대에서 실패하던 것도 수정(테스트만). 기존에 UTC로 저장된 행은 보정하지 않음 |
 | 12/22 | S006 상세 startedAt 추가, S001 Z 붙은 startedAt 거부, main 머지·dev-log merge=union (백엔드 세션) | Sonnet | 0 | 38개 통과(TZ=UTC, Asia/Seoul) | reviewer: Z가 조용히 버려져 9시간 어긋나는 결함 → 400으로 거부. 앞선 "23회"는 강제 실행 횟수 정정 |
 | 12/22 | N001 N008 알림 응답 DTO화·petId·알림 시각 한국 기준 (백엔드 세션) | Sonnet | 0 | 42개 통과(TZ=UTC, Asia/Seoul) | reviewer: 병합 차단 결함 없음. 시각 설명에 소수 초 명시. 기존 UTC 알림 행은 보정하지 않음 |
+| 12/22 | N008 E001 E002 E003 공유 응답 DTO화·리포트 필드 추가·다견 알림 petId null (백엔드 세션) | Sonnet | 1 (다른 고정 테스트 기대값 누락) | 46개 통과(TZ=UTC, Asia/Seoul) | reviewer 결함 없음. 한 커밋이 실패 테스트 1건을 포함한 채 푸시됐다가 후속 커밋으로 수정 |
