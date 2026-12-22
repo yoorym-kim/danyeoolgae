@@ -88,8 +88,8 @@ public class ShareController {
         if (r.toDate().isBefore(r.fromDate()) || ChronoUnit.DAYS.between(r.fromDate(), r.toDate()) > MAX_RANGE_DAYS) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RANGE", "기간은 최대 12주입니다.");
         }
-        List<Map<String, Object>> trend = progress.points(petId, r.fromDate(), r.toDate(), true);
-        int count = trend.stream().mapToInt(p -> (int) p.get("sessions")).sum();
+        List<ProgressService.ProgressPoint> trend = progress.points(petId, r.fromDate(), r.toDate(), true);
+        int count = trend.stream().mapToInt(ProgressService.ProgressPoint::sessions).sum();
         if (count == 0) throw new ApiException(HttpStatus.CONFLICT, "NO_ANALYZED_SESSION", "기간 안에 분석된 세션이 없습니다.");
         try {
             ShareReport s = reports.save(new ShareReport(hid, petId, r.fromDate(), r.toDate(), count, om.writeValueAsString(trend)));

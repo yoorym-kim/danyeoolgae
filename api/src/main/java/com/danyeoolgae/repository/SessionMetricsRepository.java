@@ -4,6 +4,7 @@ import com.danyeoolgae.entity.Session;
 
 import com.danyeoolgae.entity.SessionMetrics;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.time.LocalDateTime;
@@ -13,6 +14,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface SessionMetricsRepository extends JpaRepository<SessionMetrics, Long> {
     Optional<SessionMetrics> findBySessionId(Long sessionId);
+
+    List<SessionMetrics> findBySessionIdIn(Collection<Long> sessionIds);
 
     /** 기준선·비교용: 지표가 있는 이전 세션을 최신순으로. */
     List<SessionMetrics> findByPetIdAndSessionIdLessThanAndAnxietyIndexNotNullOrderBySessionIdDesc(Long petId, Long sessionId);
