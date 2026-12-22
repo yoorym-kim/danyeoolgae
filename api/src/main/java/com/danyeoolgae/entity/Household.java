@@ -10,6 +10,7 @@ public class Household {
     private Long id;
     private String name;
     private LocalDateTime createdAt;
+    private LocalDateTime deletedAt;
 
     protected Household() {}
 
@@ -18,6 +19,8 @@ public class Household {
         this.createdAt = LocalDateTime.now();
     }
 
+    public boolean isDeleted() { return deletedAt != null; }
+    public void delete(LocalDateTime now) { this.deletedAt = now; }
     public Long getId() { return id; }
     public String getName() { return name; }
 }

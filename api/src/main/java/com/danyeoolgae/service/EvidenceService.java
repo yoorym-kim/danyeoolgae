@@ -12,6 +12,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -31,19 +32,24 @@ public class EvidenceService {
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String zone,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "그 구간의 캡처 주소. 워커가 만들지 않았으면 null") String snapshotUrl) {}
     public record SessionEvidence(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "외출 영상 주소(1시간 유효)") String videoUrl,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "외출 영상 주소(1시간 유효). 보관 기간이 지나 지웠으면 null") String videoUrl,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "영상과 캡처를 지우는(또는 지운) 시각. 한국 시각") LocalDateTime videoExpiresAt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "보관 기간이 지나 영상과 캡처를 지웠다") boolean videoDeleted,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<EvidenceMoment> moments) {}
 
     private final AnalysisResultRepository results;
     private final TrackAssignmentRepository assignments;
     private final VideoStorage storage;
     private final ObjectMapper om;
+    private final DataCleanup cleanup;
 
-    public EvidenceService(AnalysisResultRepository results, TrackAssignmentRepository assignments, VideoStorage storage, ObjectMapper om) {
+    public EvidenceService(AnalysisResultRepository results, TrackAssignmentRepository assignments, VideoStorage storage, ObjectMapper om,
+                           DataCleanup cleanup) {
         this.results = results;
         this.assignments = assignments;
         this.storage = storage;
         this.om = om;
+        this.cleanup = cleanup;
     }
 
     /** @param multi 여러 마리 세션이면 petId에 지정된 트랙만 본다. */
@@ -54,9 +60,11 @@ public class EvidenceService {
                 .filter(a -> a.getPetId().equals(petId)).map(TrackAssignment::getTrackId).collect(Collectors.toSet());
             payload = Tracks.merge(payload, mine);
         }
+        boolean deleted = s.getFilesDeletedAt() != null;
         List<EvidenceMoment> moments = Evidence.pick(payload).stream().map(m -> new EvidenceMoment(m.reasons().stream().map(Reason::valueOf).toList(),
-            m.startSec(), m.endSec(), m.zone(), storage.presignSessionFile(s.getId(), m.snapshotKey(), VIDEO_TTL))).toList();
-        return new SessionEvidence(s.getObjectKey() == null ? null : storage.presignGet(s.getObjectKey(), VIDEO_TTL), moments);
+            m.startSec(), m.endSec(), m.zone(), deleted ? null : storage.presignSessionFile(s.getId(), m.snapshotKey(), VIDEO_TTL))).toList();
+        return new SessionEvidence(deleted || s.getObjectKey() == null ? null : storage.presignGet(s.getObjectKey(), VIDEO_TTL),
+            cleanup.videoExpiresAt(s.getCreatedAt()), deleted, moments);
     }
 
     private JsonNode read(AnalysisResult r) {

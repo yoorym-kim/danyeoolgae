@@ -87,6 +87,7 @@ Resources:
               - Effect: Allow
                 Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"]
                 Resource: !Sub ${Bucket.Arn}/*
+              - { Effect: Allow, Action: "s3:ListBucket", Resource: !GetAtt Bucket.Arn }
               - { Effect: Allow, Action: "sqs:SendMessage", Resource: !GetAtt Queue.Arn }
   ServerProfile:
     Type: AWS::IAM::InstanceProfile

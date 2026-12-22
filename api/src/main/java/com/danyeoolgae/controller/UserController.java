@@ -5,13 +5,16 @@ import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.repository.PetRepository;
 import com.danyeoolgae.repository.UserRepository;
+import com.danyeoolgae.service.AuthService;
 import com.danyeoolgae.service.CurrentHousehold;
+import com.danyeoolgae.service.DataCleanup;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,17 +28,22 @@ public class UserController {
     private final UserRepository users;
     private final PetRepository pets;
     private final CurrentHousehold household;
+    private final AuthService auth;
+    private final DataCleanup cleanup;
 
-    public UserController(UserRepository users, PetRepository pets, CurrentHousehold household) {
+    public UserController(UserRepository users, PetRepository pets, CurrentHousehold household, AuthService auth, DataCleanup cleanup) {
         this.users = users;
         this.pets = pets;
         this.household = household;
+        this.auth = auth;
+        this.cleanup = cleanup;
     }
 
     public record Me(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long userId,
                      @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "아직 정하지 않았으면 null") String nickname,
                      @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "반려견을 한 번이라도 등록했고 닉네임도 정했다") boolean onboarded) {}
     public record UpdateMe(@NotBlank String nickname) {}
+    public record Withdraw(@NotBlank String password) {}
 
     @GetMapping
     public ApiResponse<Me> me(@AuthenticationPrincipal Long userId) {
@@ -52,6 +60,13 @@ public class UserController {
         User u = find(userId);
         u.setNickname(nickname);
         return ApiResponse.ok(toMe(u));
+    }
+
+    /** M003 영상·캡처·사진은 바로, 계정 정보는 30일 뒤에 지운다. 파일을 못 지워도 탈퇴는 끝나며 정리 작업이 다시 지운다. */
+    @DeleteMapping
+    public ApiResponse<Void> withdraw(@AuthenticationPrincipal Long userId, @Valid @RequestBody Withdraw r) {
+        cleanup.deleteHouseholdFiles(auth.withdraw(userId, r.password()));
+        return ApiResponse.ok(null);
     }
 
     /** 삭제한 아이도 센다. 다 지운 사용자를 처음 화면으로 돌려보내지 않는다. */

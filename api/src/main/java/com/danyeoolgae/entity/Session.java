@@ -24,17 +24,18 @@ public class Session {
     private Integer totalParts;
     private Double progress;
     private String modelVersion;
+    private LocalDateTime filesDeletedAt;
 
     protected Session() {}
 
-    public Session(Long householdId, Long sceneId, String mode, Integer plannedMinutes, LocalDateTime startedAt) {
+    public Session(Long householdId, Long sceneId, String mode, Integer plannedMinutes, LocalDateTime startedAt, LocalDateTime now) {
         this.householdId = householdId;
         this.sceneId = sceneId;
         this.mode = mode;
         this.status = SessionStatus.PLANNED;
         this.plannedMinutes = plannedMinutes;
         this.startedAt = startedAt;
-        this.createdAt = LocalDateTime.now();
+        this.createdAt = now;
     }
 
     /** 허용되지 않은 전이는 IllegalStateException. */
@@ -71,6 +72,10 @@ public class Session {
     public Long getSceneId() { return sceneId; }
     public String getMode() { return mode; }
     public SessionStatus getStatus() { return status; }
+    /** 한국 시각. */
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    /** 영상과 캡처를 지운 시각. 아직 있으면 null. */
+    public LocalDateTime getFilesDeletedAt() { return filesDeletedAt; }
     public LocalDateTime getStartedAt() { return startedAt; }
     public String getObjectKey() { return objectKey; }
     public String getUploadId() { return uploadId; }

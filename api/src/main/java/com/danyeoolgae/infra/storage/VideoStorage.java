@@ -26,6 +26,9 @@ public interface VideoStorage {
 
     void delete(String objectKey);
 
+    /** 접두사로 시작하는 파일을 모두 지운다. 없으면 아무 일도 하지 않는다. */
+    void deletePrefix(String prefix);
+
     /** 워커가 준 키로 읽기 주소를 만든다. 그 세션의 접두사 밖이면 서명하지 않고 null. */
     default String presignSessionFile(Long sessionId, String key, int ttlSeconds) {
         if (key == null || !key.startsWith("sessions/" + sessionId + "/") || key.contains("..")) return null;

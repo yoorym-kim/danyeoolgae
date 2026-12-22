@@ -42,4 +42,7 @@ public class FakeVideoStorage implements VideoStorage {
 
     @Override
     public void delete(String objectKey) {}
+
+    @Override
+    public void deletePrefix(String prefix) {}
 }

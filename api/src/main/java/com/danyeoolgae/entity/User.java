@@ -12,6 +12,7 @@ public class User {
     private String passwordHash;
     private String nickname;
     private LocalDateTime createdAt;
+    private LocalDateTime deletedAt;
 
     protected User() {}
 
@@ -22,6 +23,8 @@ public class User {
         this.createdAt = LocalDateTime.now();
     }
 
+    public boolean isDeleted() { return deletedAt != null; }
+    public void delete(LocalDateTime now) { this.deletedAt = now; }
     public Long getId() { return id; }
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }
