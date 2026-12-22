@@ -74,6 +74,43 @@ class NotificationContractTest {
             maskCreatedAt(send(get("/api/v1/pets/" + pet + "/alerts"), null)));
     }
 
+    /** 여러 마리 세션은 누구 것인지 정할 수 없으므로 완료·실패 알림의 petId가 null이다. */
+    @Test
+    void N008_analysisNotificationPetIdIsNullForMultiPetSession() throws Exception {
+        String login = "{\"email\":\"nc2@example.com\",\"password\":\"Passw0rd!\"";
+        send(post("/api/v1/auth/signup"), login + ",\"nickname\":\"준호\"}");
+        token = send(post("/api/v1/auth/login"), login + "}").at("/data/accessToken").asText();
+        long scene = send(post("/api/v1/scenes"), "{\"name\":\"거실\"}").at("/data/sceneId").asLong();
+        long a = send(post("/api/v1/pets"), "{\"name\":\"보리\",\"species\":\"DOG\"}").at("/data/petId").asLong();
+        long b = send(post("/api/v1/pets"), "{\"name\":\"콩이\",\"species\":\"DOG\"}").at("/data/petId").asLong();
+
+        for (String pets : new String[] {a + "," + b, String.valueOf(b)}) {
+            for (boolean ok : new boolean[] {true, false}) {
+                long sid = send(post("/api/v1/sessions"), "{\"sceneId\":" + scene + ",\"petIds\":[" + pets + "],\"mode\":\"UPLOAD\"}")
+                    .at("/data/sessionId").asLong();
+                finish(sid, ok);
+                JsonNode latest = send(get("/api/v1/users/me/notifications"), null).at("/data/items/0");
+                assertEquals(ok ? "ANALYSIS_DONE" : "ANALYSIS_FAILED", latest.path("type").asText());
+                assertEquals(sid, latest.path("sessionId").asLong());
+                if (pets.contains(",")) assertTrue(latest.path("petId").isNull(), latest.toString());
+                else assertEquals(b, latest.path("petId").asLong(), latest.toString());
+            }
+        }
+    }
+
+    private void finish(long sid, boolean ok) throws Exception {
+        String base = "/api/v1/sessions/" + sid + "/upload";
+        String uploadId = send(post(base), "{\"contentType\":\"video/mp4\",\"sizeBytes\":1000}").at("/data/uploadId").asText();
+        send(post(base + "/complete"), "{\"parts\":[{\"partNumber\":1,\"etag\":\""
+            + com.danyeoolgae.infra.storage.FakeVideoStorage.etagOf(uploadId, 1) + "\"}]}");
+        String api = "/api/v1/internal/sessions/" + sid;
+        mvc.perform(post(api + "/analysis-start").header("X-Worker-Token", "test-worker-token"));
+        mvc.perform(post(api + (ok ? "/analysis-result" : "/analysis-failure")).header("X-Worker-Token", "test-worker-token")
+            .contentType(MediaType.APPLICATION_JSON).content(ok
+                ? "{\"idempotencyKey\":\"mp-" + sid + "\",\"modelVersion\":\"v1\",\"durationSec\":600}"
+                : "{\"reason\":\"oom\",\"attempt\":3}"));
+    }
+
     private String item(long id, String type, Long petId) {
         return "{\"notificationId\":" + id + ",\"type\":\"" + type + "\",\"sessionId\":null,\"petId\":" + petId + ",\"createdAt\":\"T\",\"read\":false}";
     }

@@ -97,7 +97,7 @@ public class WorkerInternalController {
             "tracks", r.tracks() == null ? om.createArrayNode() : r.tracks(),
             "events", r.events() == null ? om.createArrayNode() : r.events(),
             "placeStats", r.placeStats() == null ? om.createArrayNode() : r.placeStats())), r.durationSec());
-        notifications.analysisFinished(s.getHouseholdId(), s.getId(), firstPet(s), true);
+        notifications.analysisFinished(s.getHouseholdId(), s.getId(), solePet(s), true);
         return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus(), "duplicate", false));
     }
 
@@ -110,13 +110,15 @@ public class WorkerInternalController {
         Session s = find(id);
         if (r.attempt() >= MAX_ATTEMPTS && s.getStatus().canMoveTo(SessionStatus.FAILED)) {
             s.moveTo(SessionStatus.FAILED);
-            notifications.analysisFinished(s.getHouseholdId(), s.getId(), firstPet(s), false);
+            notifications.analysisFinished(s.getHouseholdId(), s.getId(), solePet(s), false);
         }
         return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus()));
     }
 
-    private Long firstPet(Session s) {
-        return sessionPets.findBySessionIdIn(java.util.List.of(s.getId())).get(0).getPetId();
+    /** 알림에 붙일 반려동물. 여러 마리 세션은 누구 것인지 정할 수 없어 null. */
+    private Long solePet(Session s) {
+        var pets = sessionPets.findBySessionIdIn(java.util.List.of(s.getId()));
+        return pets.size() == 1 ? pets.get(0).getPetId() : null;
     }
 
     private String payloadOf(ResultRequest r) {
