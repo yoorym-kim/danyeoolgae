@@ -28,3 +28,4 @@
 | 12/22 | V003 표본 확인·학습용 목록 정제 (AI 학습 세션) | Opus | 1 (테스트 기대값) | 워커 테스트 11개 통과 | 표본 130개 중 보임 47·애매 46·안 보임 37. train 38228 클립, val·test 각 2467 클립(프로필 겹침 0). test 중 처음 보는 프로필 7클립뿐 |
 | 12/22 | P003 반려견 정보 수정 PATCH (백엔드 세션) | Sonnet | 0 | 62개 통과(TZ=UTC, Asia/Seoul) | 보낸 필드만 변경, 명시적 null은 비움. ageYears·photoKey·species는 수정 대상 아님 |
 | 12/22 | R004 R009 이전 기록을 시작 시각 순으로(#16) (백엔드 세션) | Sonnet | 0 | 61개 통과(TZ=UTC, Asia/Seoul, PostgreSQL 16) | reviewer 결함 없음. started_at은 NOT NULL이라 null 처리 불필요. 저장된 뒤 세션 기준선은 재계산하지 않음 |
+| 12/22 | V003 행동 6분류 1차 학습 (AI 학습 세션) | Opus | 1 (GPU에서 이어 학습 시 RNG 상태 위치) | 워커 테스트 서버 15개 통과, PC 14개 통과·1개 건너뜀(torch 없음) | ResNet18+Conv1d, 13에폭 조기 종료(9에폭 선택), 약 52분. test 클립 macro F1 0.651, 구간 0.560(기준선 0.086) |
