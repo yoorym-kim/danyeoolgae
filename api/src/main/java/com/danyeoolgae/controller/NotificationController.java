@@ -33,6 +33,7 @@ public class NotificationController {
     }
 
     public record NotificationItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long notificationId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ANALYSIS_DONE", "ANALYSIS_FAILED", "BASELINE_DEVIATION"}) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long sessionId,
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long petId,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime createdAt, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean read) {}
     public record NotificationPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<NotificationItem> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
     public record Alert(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long alertId,
@@ -87,6 +88,6 @@ public class NotificationController {
     }
 
     private NotificationItem item(Notification n) {
-        return new NotificationItem(n.getId(), n.getType(), n.getSessionId(), n.getCreatedAt(), n.isRead());
+        return new NotificationItem(n.getId(), n.getType(), n.getSessionId(), n.getPetId(), n.getCreatedAt(), n.isRead());
     }
 }
