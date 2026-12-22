@@ -22,24 +22,31 @@ const worker = (method, id, path, body) =>
 /** 며칠 전 오전 10시(한국 시각). 시간대 표시 없이 보낸다. */
 const daysAgo = (n) => new Date(Date.now() + 9 * 3600e3 - n * 86400e3).toISOString().slice(0, 10) + 'T10:00:00'
 
-async function upload(sceneId, petId, days) {
-  const { sessionId } = await call('POST', '/sessions', { sceneId, petIds: [petId], mode: 'UPLOAD', plannedMinutes: 30, startedAt: daysAgo(days) })
+async function upload(sceneId, petIds, days) {
+  const { sessionId } = await call('POST', '/sessions', { sceneId, petIds, mode: 'UPLOAD', plannedMinutes: 30, startedAt: daysAgo(days) })
   const { uploadId } = await call('POST', `/sessions/${sessionId}/upload`, { contentType: 'video/mp4', sizeBytes: 1000 })
   await call('POST', `/sessions/${sessionId}/upload/complete`, { parts: [{ partNumber: 1, etag: `etag-${uploadId}-1` }] })
   return sessionId
 }
 
 /** calm: 누워 쉬기 시작한 시각(초), pacing: 서성인 구간(초), door: 현관 체류(초) */
-async function analyze(id, { calm, pacing, door, turns }) {
+function track(trackId, { calm, pacing, door, turns }) {
+  const events = [{ trackId, type: 'STATE', label: 'WALKING', startSec: 0, endSec: pacing ? pacing[0] : calm, zone: '거실' }]
+  if (pacing) events.push({ trackId, type: 'STATE', label: 'PACING', startSec: pacing[0], endSec: pacing[1], zone: '현관' })
+  if (pacing && pacing[1] < calm) events.push({ trackId, type: 'STATE', label: 'SITTING', startSec: pacing[1], endSec: calm, zone: '현관' })
+  events.push({ trackId, type: 'STATE', label: 'LYING', startSec: calm, endSec: DURATION, zone: '러그' })
+  const placeStats = [{ trackId, zone: '현관', seconds: door }, { trackId, zone: '러그', seconds: DURATION - calm }]
+  return { summary: { trackId, distance: turns / 2, turns }, events, placeStats }
+}
+
+/** 아이 한 마리당 결과 하나. 트랙 번호는 1부터 붙인다. */
+async function analyze(id, ...results) {
+  const tracks = results.map((r, i) => track(i + 1, r))
   await worker('POST', id, 'analysis-start')
-  const events = [{ trackId: 1, type: 'STATE', label: 'WALKING', startSec: 0, endSec: pacing ? pacing[0] : calm, zone: '거실' }]
-  if (pacing) events.push({ trackId: 1, type: 'STATE', label: 'PACING', startSec: pacing[0], endSec: pacing[1], zone: '현관' })
-  if (pacing && pacing[1] < calm) events.push({ trackId: 1, type: 'STATE', label: 'SITTING', startSec: pacing[1], endSec: calm, zone: '현관' })
-  events.push({ trackId: 1, type: 'STATE', label: 'LYING', startSec: calm, endSec: DURATION, zone: '러그' })
   await worker('POST', id, 'analysis-result', {
     idempotencyKey: `demo-${id}`, modelVersion: 'demo', durationSec: DURATION,
-    tracks: [{ trackId: 1, distance: turns / 2, turns }], events,
-    placeStats: [{ trackId: 1, zone: '현관', seconds: door }, { trackId: 1, zone: '러그', seconds: DURATION - calm }],
+    tracks: tracks.map((t) => t.summary), events: tracks.flatMap((t) => t.events),
+    placeStats: tracks.flatMap((t) => t.placeStats),
   })
 }
 
@@ -52,6 +59,7 @@ async function main() {
   }
   token = (await call('POST', '/auth/login', { email: EMAIL, password: PASSWORD })).accessToken
   const { petId } = await call('POST', '/pets', { name: '보리', species: 'DOG' })
+  const { petId: chocoId } = await call('POST', '/pets', { name: '초코', species: 'DOG' })
   const { sceneId } = await call('POST', '/scenes', { name: '거실' })
   await call('PUT', `/scenes/${sceneId}/zones`, { zones: [
     { name: '현관', polygon: [[0.02, 0.1], [0.28, 0.1], [0.28, 0.75], [0.02, 0.75]], origin: 'MANUAL' },
@@ -68,12 +76,19 @@ async function main() {
     [5, { calm: 300, door: 120, turns: 25 }],
     [2, { calm: 1500, pacing: [120, 1200], door: 1100, turns: 160 }], // 평소보다 나쁜 날 → 이탈 알림
   ]
-  for (const [days, result] of visits) await analyze(await upload(sceneId, petId, days), result)
+  for (const [days, result] of visits) await analyze(await upload(sceneId, [petId], days), result)
 
-  const failed = await upload(sceneId, petId, 1)
+  // 두 마리 세션: 하나는 지정까지 마치고, 하나는 화면에서 지정해 볼 수 있게 남겨 둔다
+  const pair = [{ calm: 450, door: 160, turns: 30 }, { calm: 800, pacing: [200, 600], door: 420, turns: 80 }]
+  const assigned = await upload(sceneId, [petId, chocoId], 4)
+  await analyze(assigned, ...pair)
+  await call('PUT', `/sessions/${assigned}/tracks/pets`, { assignments: [{ trackId: 1, petId }, { trackId: 2, petId: chocoId }] })
+  await analyze(await upload(sceneId, [petId, chocoId], 3), ...pair)
+
+  const failed = await upload(sceneId, [petId], 1)
   await worker('POST', failed, 'analysis-start')
   await worker('POST', failed, 'analysis-failure', { reason: 'DECODE_ERROR', attempt: 3 })
-  const running = await upload(sceneId, petId, 0.5)
+  const running = await upload(sceneId, [petId], 0.5)
   await worker('POST', running, 'analysis-start')
   await worker('PUT', running, 'progress', { progress: 0.4 })
 
