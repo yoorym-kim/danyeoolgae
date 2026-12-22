@@ -30,3 +30,11 @@ app:
     region: ${AWS_REGION:ap-northeast-2}
   worker:
     token: ${WORKER_API_TOKEN}
+
+springdoc:
+  api-docs:
+    path: /api/v1/docs
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    path: /api/v1/swagger-ui.html
+    enabled: ${API_DOCS_ENABLED:true}

@@ -24,7 +24,7 @@ public class SecurityConfig {
         http.csrf(c -> c.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
-                .requestMatchers("/api/v1/auth/**", "/api/v1/internal/**", "/api/v1/share/**", "/api/v1/health", "/actuator/health").permitAll()
+                .requestMatchers("/api/v1/auth/**", "/api/v1/internal/**", "/api/v1/share/**", "/api/v1/health", "/actuator/health", "/api/v1/docs/**", "/api/v1/docs", "/swagger-ui/**", "/api/v1/swagger-ui.html").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {
                 res.setStatus(401);

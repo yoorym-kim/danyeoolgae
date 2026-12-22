@@ -24,4 +24,12 @@ class HealthControllerTest {
             .andExpect(jsonPath("$.code").value("SUCCESS"))
             .andExpect(jsonPath("$.data.status").value("UP"));
     }
+
+    @Test
+    void openApiDocsArePublic() throws Exception {
+        mvc.perform(get("/api/v1/docs"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.openapi").exists())
+            .andExpect(jsonPath("$.paths['/api/v1/auth/login']").exists());
+    }
 }
