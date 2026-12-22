@@ -150,7 +150,6 @@ Resources:
       Url: https://token.actions.githubusercontent.com
       ClientIdList: [sts.amazonaws.com]
   DeployRole:
-    DependsOn: GitHubOidc
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
