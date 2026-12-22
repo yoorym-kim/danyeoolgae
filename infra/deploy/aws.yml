@@ -17,6 +17,13 @@ Parameters:
     Default: "true"
     AllowedValues: ["true", "false"]
     Description: Choose false if this AWS account already has the GitHub OIDC provider
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Email for the cost alert. Leave empty to skip
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 30
   # 2026-07-15 이후 만든 레포는 토큰의 sub에 소유자·레포 번호가 들어간다. 레포를 새로 만들면 번호도 바꾼다
   GitHubSubject:
     Type: String
@@ -26,6 +33,7 @@ Parameters:
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
 Conditions:
   NoDomain: !Equals [!Ref ApiDomain, ""]
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
   CreateOidc: !Equals [!Ref CreateGitHubOidcProvider, "true"]
 Resources:
   # 영상과 캡처. 스택을 지워도 버킷은 남긴다
@@ -39,6 +47,8 @@ Resources:
         BlockPublicPolicy: true
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
       CorsConfiguration:
         CorsRules:
           - AllowedOrigins: [!Ref FrontUrl]
@@ -51,6 +61,19 @@ Resources:
           - Id: abort-unfinished-uploads  # S003 끝나지 않은 업로드 정리
             Status: Enabled
             AbortIncompleteMultipartUpload: { DaysAfterInitiation: 3 }
+
+  BucketPolicy:  # HTTPS가 아닌 요청은 권한이 있어도 거절한다
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt Bucket.Arn, !Sub "${Bucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
 
   DeadLetterQueue:
     Type: AWS::SQS::Queue
@@ -189,7 +212,24 @@ Resources:
             Version: "2012-10-17"
             Statement:
               - { Effect: Allow, Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage"], Resource: !GetAtt Queue.Arn }
-              - { Effect: Allow, Action: ["s3:GetObject", "s3:PutObject"], Resource: !Sub "${Bucket.Arn}/sessions/*" }
+              - { Effect: Allow, Action: "s3:GetObject", Resource: !Sub "${Bucket.Arn}/sessions/*" }
+              # 캡처만 쓴다. 키가 유출돼도 원본 영상을 덮어쓸 수 없다
+              - { Effect: Allow, Action: "s3:PutObject", Resource: !Sub "${Bucket.Arn}/sessions/*.jpg" }
+
+  # 자원이 도용돼 요금이 늘면 바로 알 수 있게 한다
+  CostAlert:
+    Type: AWS::Budgets::Budget
+    Condition: HasAlertEmail
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudgetUsd, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
 Outputs:
   ApiBaseUrl:
     Description: Vercel environment variable VITE_API_BASE_URL

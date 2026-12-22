@@ -20,6 +20,7 @@ healthy() { curl -kfsS --retry 10 --retry-delay 2 --retry-all-errors https://loc
 
 release good "$1"
 healthy
+curl -ksI https://localhost/api/v1/health | grep -i "^strict-transport-security"  # 다음부터 HTTPS로만 접속
 [ "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/actuator/health)" = 404 ]  # /api 밖은 공개하지 않는다
 
 printf 'FROM %s\nENTRYPOINT ["false"]\n' "$1" | docker build -q -t broken -

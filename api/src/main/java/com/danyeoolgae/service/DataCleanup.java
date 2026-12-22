@@ -68,6 +68,8 @@ public class DataCleanup {
         jdbc.queryForList("select id from households where deleted_at is not null", Long.class).forEach(this::deleteHouseholdFiles);
         jdbc.queryForList("select id from households where deleted_at <= ?", Long.class, Timestamp.valueOf(now.minusDays(ACCOUNT_DAYS)))
             .forEach(this::purge);
+        // 바꾼 토큰은 다시 쓰이는지 보려고 만료될 때까지 남겨 둔다
+        attempt("만료된 토큰", () -> jdbc.update("delete from refresh_tokens where expires_at < ?", Timestamp.valueOf(LocalDateTime.now())));
     }
 
     /** 탈퇴한 가구의 파일을 모두 지운다. 실패한 것은 다음 주기에 다시 시도한다. */
