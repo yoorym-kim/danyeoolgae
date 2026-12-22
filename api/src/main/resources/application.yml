@@ -19,7 +19,7 @@ app:
   cors-origins: ${app.public-url}  # API를 부를 수 있는 화면 주소
   jwt:
     secret: ${JWT_SECRET}
-    access-ttl-seconds: 1800
+    access-ttl-seconds: 900
     refresh-ttl-seconds: 1209600
   storage:
     type: ${STORAGE_TYPE:s3}

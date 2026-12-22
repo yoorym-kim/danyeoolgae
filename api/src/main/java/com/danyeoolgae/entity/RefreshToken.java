@@ -12,6 +12,7 @@ public class RefreshToken {
     private String tokenHash;
     private LocalDateTime expiresAt;
     private boolean revoked;
+    private LocalDateTime revokedAt;
 
     protected RefreshToken() {}
 
@@ -22,6 +23,9 @@ public class RefreshToken {
     }
 
     public Long getUserId() { return userId; }
-    public boolean isUsable() { return !revoked && expiresAt.isAfter(LocalDateTime.now()); }
-    public void revoke() { this.revoked = true; }
+    public Long getId() { return id; }
+    public boolean isRevoked() { return revoked; }
+    /** 언제 바꿨는지 기록하기 전(V13 이전)에 바꾼 토큰은 null. */
+    public LocalDateTime getRevokedAt() { return revokedAt; }
+    public boolean isExpired(LocalDateTime now) { return !expiresAt.isAfter(now); }
 }

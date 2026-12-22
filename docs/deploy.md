@@ -19,7 +19,7 @@
 - GitHub 변수 `AWS_DEPLOY_ROLE_ARN`이 없으면 배포 단계는 건너뛴다. 지우면 자동 배포가 멈춘다.
 
 ## 처음 한 번 준비 (레포 주인이 직접)
-비용이 드는 자원을 만든다. EC2(`t3.small`), 디스크 20GB, 공인 IP는 켜 두는 동안 계속 과금된다. 시작하기 전에 AWS Budgets로 예산 알림을 만든다.
+비용이 드는 자원을 만든다. EC2(`t3.small`), 디스크 20GB, 공인 IP는 켜 두는 동안 계속 과금된다. AWS 루트 계정에는 MFA를 켜고, 스택을 만들 때 `AlertEmail`에 이메일을 넣어 예산 알림을 받는다(기본 월 30달러의 80%).
 
 1. **Vercel**: `danyeoolgae-front` 레포를 가져와 배포하고 주소를 확인한다. 이때는 API가 없어 로그인되지 않는다.
 2. **AWS**: 서울 리전(`ap-northeast-2`)의 CloudFormation에서 `infra/deploy/aws.yml`을 올려 스택을 만든다. `FrontUrl`에 1의 주소를 끝의 `/` 없이 넣는다. 도메인이 없으면 `ApiDomain`은 비운다(`<IP>.sslip.io`를 쓴다).
@@ -38,6 +38,16 @@
    - `BEHAVIOR_WEIGHTS`: `best.pt` 경로
 
 키와 토큰은 대화창, 이슈, 커밋에 붙여 넣지 않는다.
+
+## 보안 설정 (이슈 33)
+| 위치 | 설정 |
+|---|---|
+| S3 | 공개 차단, 저장 암호화(SSE-S3), HTTPS가 아닌 요청 거절. 버전 관리를 켜지 않아 지운 영상이 이전 버전으로 남지 않는다 |
+| IAM | 서버, 배포, 워커 권한을 나눈다. 워커는 `sessions/`를 읽고 캡처(jpg)만 쓴다 |
+| 서버 | 여는 포트는 80, 443뿐이고 접속은 Session Manager. DB는 밖으로 열지 않는다 |
+| 화면 | 보안 헤더는 `danyeoolgae-front`의 `vercel.json`. API 주소가 정해지면 `connect-src`의 `https:`를 API와 S3 주소로 좁힌다 |
+
+추가 요금이 드는 WAF, KMS 고객 관리형 키, Secrets Manager는 쓰지 않는다. AWS 계정에서 누가 무엇을 했는지는 CloudTrail 이벤트 기록(최근 90일)에서 본다.
 
 ## 운영 메모
 - 서버의 설정은 `/opt/danyeoolgae/.env`에 있다. 화면 주소를 바꾸면 스택의 `FrontUrl`(S3 CORS)과 `.env`의 `APP_PUBLIC_URL`을 함께 바꾸고 다시 배포한다.
