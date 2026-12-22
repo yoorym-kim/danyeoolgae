@@ -14,7 +14,7 @@
 - 영상·모델 가중치·AI Hub 데이터는 레포에 올리지 않는다(AI Hub 데이터는 학습용 한정).
 
 ## 커밋 작성자
-- 커밋 작성자는 레포 주인(`yoorym-kim`)뿐이다. `git config user.email`은 `187170198+yoorym-kim@users.noreply.github.com`.
+- 커밋 작성자는 레포 주인(`yoorym-kim`)뿐이다. `git config user.email`은 `twilight99me@gmail.com`(noreply 주소는 쓰지 않는다).
 - 커밋 메시지와 PR 본문에 `Co-Authored-By`, 세션 링크, AI 도구·모델 표기를 넣지 않는다(공동 기여자로 표시됨).
 
 ## 개발 방식
