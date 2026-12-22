@@ -21,11 +21,12 @@ public class Pet {
     private Boolean neutered;
     private String photoKey;
     private LocalDateTime createdAt;
+    private LocalDateTime deletedAt;
 
     protected Pet() {}
 
     public Pet(Long householdId, String name, String species, String breed, LocalDate birthDate,
-               Integer ageYears, BigDecimal weightKg, Boolean neutered, String photoKey) {
+               Integer ageYears, BigDecimal weightKg, Boolean neutered) {
         this.householdId = householdId;
         this.name = name;
         this.species = species;
@@ -34,7 +35,6 @@ public class Pet {
         this.ageYears = ageYears;
         this.weightKg = weightKg;
         this.neutered = neutered;
-        this.photoKey = photoKey;
         this.createdAt = LocalDateTime.now();
     }
 
@@ -57,4 +57,7 @@ public class Pet {
     public BigDecimal getWeightKg() { return weightKg; }
     public Boolean getNeutered() { return neutered; }
     public String getPhotoKey() { return photoKey; }
+    public void setPhotoKey(String photoKey) { this.photoKey = photoKey; }
+    public boolean isDeleted() { return deletedAt != null; }
+    public void delete(LocalDateTime now) { this.deletedAt = now; }
 }

@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -21,6 +22,10 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("select n from Notification n where n.userId = :uid and n.petId = :petId and n.type = 'BASELINE_DEVIATION'"
         + " and (:read is null or n.read = :read) order by n.id desc")
     Page<Notification> deviationsOfPet(@Param("uid") Long uid, @Param("petId") Long petId, @Param("read") Boolean read, Pageable pageable);
+
+    @Modifying
+    @Query("update Notification n set n.read = true where n.userId = :uid and n.read = false")
+    int markAllRead(@Param("uid") Long uid);
 
     boolean existsBySessionIdAndPetIdAndType(Long sessionId, Long petId, String type);
 

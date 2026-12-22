@@ -21,7 +21,7 @@ public class AuthController {
     public record SignupRequest(
         @NotBlank @Email String email,
         @NotBlank @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,}$") String password,
-        @NotBlank @Size(min = 2, max = 12) String nickname) {}
+        @Size(min = 2, max = 12) @Pattern(regexp = ".*\\S.*") String nickname) {} // 비우면 가입 뒤 PATCH /users/me로 받는다
     public record LoginRequest(@NotBlank String email, @NotBlank String password) {}
     public record TokenRequest(@NotBlank String refreshToken) {}
 

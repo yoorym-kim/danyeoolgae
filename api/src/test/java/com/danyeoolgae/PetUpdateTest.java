@@ -49,7 +49,7 @@ class PetUpdateTest {
 
     private JsonNode expected(long id, String name, String breed, String birthDate, String weight, String neutered) throws Exception {
         return om.readTree("{\"petId\":" + id + ",\"name\":" + name + ",\"species\":\"DOG\",\"breed\":" + breed + ",\"birthDate\":" + birthDate
-            + ",\"ageYears\":4,\"weightKg\":" + weight + ",\"neutered\":" + neutered + ",\"photoKey\":null}");
+            + ",\"ageYears\":4,\"weightKg\":" + weight + ",\"neutered\":" + neutered + ",\"photoUrl\":null,\"deleted\":false}");
     }
 
     @Test
@@ -105,11 +105,10 @@ class PetUpdateTest {
     @Test
     void P003_openApiMarksRequiredAndNullable() throws Exception {
         JsonNode schemas = send(null, get("/api/v1/docs"), null).body.at("/components/schemas");
-        assertEquals(Set.of("petId", "name", "species"), required(schemas, "PetSummary"));
-        assertEquals(Set.of("petId", "name", "species", "breed", "birthDate", "ageYears", "weightKg", "neutered", "photoKey"),
-            required(schemas, "PetDetail"));
-        for (String f : new String[] {"breed", "birthDate", "ageYears", "weightKg", "neutered", "photoKey"}) {
-            assertEquals(true, schemas.at("/PetDetail/properties/" + f + "/nullable").asBoolean(), f);
+        assertEquals(Set.of("petId", "name", "species", "breed", "birthDate", "ageYears", "weightKg", "neutered", "photoUrl", "deleted"),
+            required(schemas, "PetProfile"));
+        for (String f : new String[] {"breed", "birthDate", "ageYears", "weightKg", "neutered", "photoUrl"}) {
+            assertEquals(true, schemas.at("/PetProfile/properties/" + f + "/nullable").asBoolean(), f);
         }
         Set<String> fields = new HashSet<>();
         schemas.at("/UpdatePetRequest/properties").fieldNames().forEachRemaining(fields::add);
