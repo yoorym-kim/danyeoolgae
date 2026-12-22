@@ -64,7 +64,7 @@ public class MetricsService {
             repo.save(new SessionMetrics(session.getId(), petId, f, null, "UNKNOWN", false, null, zoneJson));
             return;
         }
-        List<SessionMetrics> prev = repo.findByPetIdAndSessionIdLessThanAndAnxietyIndexNotNullOrderBySessionIdDesc(petId, session.getId());
+        List<SessionMetrics> prev = repo.earlier(petId, session.getStartedAt(), session.getId());
         AnxietyScorer.Baseline baseline = AnxietyScorer.baselineOf(prev.stream().map(m -> m.toFeatures(Map.of())).toList());
         boolean learning = baseline == null;
         AnxietyScorer.Score score = AnxietyScorer.score(f, learning ? AnxietyScorer.GENERAL : baseline);
