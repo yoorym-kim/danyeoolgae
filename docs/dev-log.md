@@ -26,3 +26,4 @@
 | 12/22 | P004 트랙 없는 다견 세션 UNKNOWN, S006 목록 startedAt 순, main 병합·시연 데이터 초코 (백엔드 세션) | Sonnet | 0 | 57개 통과(TZ=UTC, Asia/Seoul), local 프로필에서 시연 스크립트 실행 확인 | reviewer: 새 결함 없음. 예전 코드로 분석한 트랙 없는 다견 세션은 둘째 아이 409(배포 데이터가 없어 그대로 둠) |
 | 12/22 | P004 S006 세션 상세 petIds·petGrades (백엔드 세션) | Sonnet | 0 | 58개 통과(TZ=UTC, Asia/Seoul) | 응답 필드 추가만이라 reviewer 생략. 목록과 같은 변환 코드 사용 |
 | 12/22 | P003 반려견 정보 수정 PATCH (백엔드 세션) | Sonnet | 0 | 62개 통과(TZ=UTC, Asia/Seoul) | 보낸 필드만 변경, 명시적 null은 비움. ageYears·photoKey·species는 수정 대상 아님 |
+| 12/22 | R004 R009 이전 기록을 시작 시각 순으로(#16) (백엔드 세션) | Sonnet | 0 | 61개 통과(TZ=UTC, Asia/Seoul, PostgreSQL 16) | reviewer 결함 없음. started_at은 NOT NULL이라 null 처리 불필요. 저장된 뒤 세션 기준선은 재계산하지 않음 |
