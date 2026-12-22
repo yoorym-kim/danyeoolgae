@@ -25,7 +25,7 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
     @Query("select s from Session s where s.householdId = :hid"
         + " and (:status is null or s.status = :status)"
         + " and (:petId is null or exists (select 1 from SessionPet sp where sp.sessionId = s.id and sp.petId = :petId))"
-        + " order by s.id desc")
+        + " order by s.startedAt desc, s.id desc")
     Page<Session> search(@Param("hid") Long hid, @Param("status") SessionStatus status,
                          @Param("petId") Long petId, Pageable pageable);
 }

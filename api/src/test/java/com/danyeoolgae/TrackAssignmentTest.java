@@ -334,6 +334,24 @@ class TrackAssignmentTest {
         assertEquals(1800, db.queryForObject("select duration_sec from analysis_results", Integer.class));
     }
 
+    /** S006: 지난 외출을 나중에 올려도 목록은 외출 시작 시각 최신순이다. 같은 시각이면 나중에 만든 것이 먼저. */
+    @Test
+    void S006_sessionListIsOrderedByStartedAtThenId() throws Exception {
+        Home h = home("ta10@example.com");
+        long newer = create(h, "2026-03-05T10:00:00");
+        long older = create(h, "2026-03-01T10:00:00");
+        long sameAsNewer = create(h, "2026-03-05T10:00:00");
+        java.util.List<Long> ids = new java.util.ArrayList<>();
+        send(h.token, get("/api/v1/sessions"), null).data().path("items").forEach(i -> ids.add(i.path("sessionId").asLong()));
+        assertEquals(java.util.List.of(sameAsNewer, newer, older), ids);
+        assertEquals(older, send(h.token, get("/api/v1/sessions?size=1&page=2"), null).data().at("/items/0/sessionId").asLong());
+    }
+
+    private long create(Home h, String startedAt) throws Exception {
+        return send(h.token, post("/api/v1/sessions"), "{\"sceneId\":" + h.scene + ",\"petIds\":[" + h.a
+            + "],\"mode\":\"UPLOAD\",\"startedAt\":\"" + startedAt + "\"}").data().path("sessionId").asLong();
+    }
+
     @Test
     void P004_openApiExposesNewFields() throws Exception {
         JsonNode schemas = send(null, get("/api/v1/docs"), null).body.at("/components/schemas");
