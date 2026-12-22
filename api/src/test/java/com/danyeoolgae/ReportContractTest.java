@@ -145,6 +145,16 @@ class ReportContractTest {
             + "{\"date\":\"2026-03-10\",\"sessions\":1" + tail + "20,\"stableRatio\":1.0}]}");
     }
 
+    @Test
+    void R006_sharedReportTrendJsonIsFixed() throws Exception {
+        seed("rc4@example.com");
+        long report = send(post("/api/v1/pets/" + pet + "/reports"), "{\"fromDate\":\"2026-03-01\",\"toDate\":\"2026-03-09\"}")
+            .at("/data/reportId").asLong();
+        assertData("/api/v1/reports/" + report, "{\"reportId\":" + report + ",\"fromDate\":\"2026-03-01\",\"toDate\":\"2026-03-09\","
+            + "\"trend\":[{\"weekStart\":\"2026-03-02\",\"sessions\":3,\"avgAnxietyOnsetSec\":null,\"avgAnxietyIndex\":0,\"stableRatio\":1.0}],"
+            + "\"clips\":[]}");
+    }
+
     private static String item(int n, String status, String grade, String day) {
         return "{\"sessionId\":#" + n + ",\"petIds\":[#PET],\"status\":\"" + status + "\",\"grade\":" + grade
             + ",\"startedAt\":\"2026-03-" + day + "T10:00:00\"}";
@@ -155,5 +165,44 @@ class ReportContractTest {
         seed("rc3@example.com");
         assertData("/api/v1/sessions?size=3", "{\"items\":[" + item(6, "PLANNED", "null", "12") + ","
             + item(5, "ANALYZED", "null", "11") + "," + item(4, "ANALYZED", "null", "10") + "],\"page\":0,\"totalElements\":6}");
+    }
+
+    @Test
+    void R009_R006_S006_openApiExposesFieldsNullableAndEnums() throws Exception {
+        JsonNode docs = send(get("/api/v1/docs"), null);
+        assertFields(docs, "SessionSummary", "sessionId,grade,learning,metrics,anxietyIndex,suggestion");
+        assertFields(docs, "SummaryMetrics", "calmAfterSec,anxietyOnsetSec,doorZoneRatio,pacingScore");
+        assertFields(docs, "SuggestionType", "type");
+        assertFields(docs, "SessionReport", "sessionId,grade,anxietyIndex,learning,charts,comparison,recommendations,disclaimer");
+        assertFields(docs, "ReportCharts", "metrics,zoneStay");
+        assertFields(docs, "MetricBar", "name,value,baseline");
+        assertFields(docs, "ZoneStay", "zone,seconds");
+        assertFields(docs, "Comparison", "previousSessionId,anxietyIndexDelta,changes");
+        assertFields(docs, "ZoneChange", "zone,note");
+        assertFields(docs, "Recommendation", "type,plannedMinutes,text");
+        assertFields(docs, "Progress", "points");
+        assertFields(docs, "ProgressPoint", "weekStart,date,sessions,avgAnxietyOnsetSec,avgAnxietyIndex,stableRatio");
+        assertFields(docs, "PageDto", "items,page,totalElements");
+        assertFields(docs, "Item", "sessionId,petIds,status,grade,startedAt");
+
+        JsonNode schemas = docs.at("/components/schemas");
+        assertEquals(om.readTree("[\"STABLE\",\"MILD\",\"ANXIOUS\",\"UNKNOWN\"]"), schemas.at("/Item/properties/grade/enum"));
+        assertEquals(om.readTree("[\"KEEP\",\"EXTEND\",\"STEP_BACK\",\"NONE\"]"), schemas.at("/Recommendation/properties/type/enum"));
+        for (String nullable : new String[] {"/Item/properties/grade", "/SessionSummary/properties/anxietyIndex",
+            "/SummaryMetrics/properties/calmAfterSec", "/MetricBar/properties/baseline", "/Comparison/properties/previousSessionId",
+            "/ProgressPoint/properties/avgAnxietyOnsetSec"}) {
+            assertEquals(true, schemas.at(nullable + "/nullable").asBoolean(), nullable);
+        }
+        // 조건부 필드는 required에 넣지 않는다
+        for (String optional : new String[] {"/Recommendation/plannedMinutes", "/ProgressPoint/weekStart", "/ProgressPoint/date"}) {
+            String[] p = optional.substring(1).split("/");
+            for (JsonNode name : schemas.path(p[0]).path("required")) org.junit.jupiter.api.Assertions.assertNotEquals(p[1], name.asText());
+        }
+    }
+
+    private void assertFields(JsonNode docs, String schema, String fields) {
+        java.util.Set<String> actual = new java.util.HashSet<>();
+        docs.at("/components/schemas/" + schema + "/properties").fieldNames().forEachRemaining(actual::add);
+        assertEquals(java.util.Set.of(fields.split(",")), actual, schema);
     }
 }
