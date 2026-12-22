@@ -5,6 +5,8 @@ import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.MetricsService;
 import com.danyeoolgae.service.NotificationService;
 import com.danyeoolgae.repository.SessionPetRepository;
+import com.danyeoolgae.repository.ZoneRepository;
+import com.danyeoolgae.entity.Zone;
 import com.danyeoolgae.entity.AnalysisResult;
 import com.danyeoolgae.repository.AnalysisResultRepository;
 import com.danyeoolgae.entity.Session;
@@ -38,10 +40,11 @@ public class WorkerInternalController {
     private final MetricsService metrics;
     private final NotificationService notifications;
     private final SessionPetRepository sessionPets;
+    private final ZoneRepository zones;
     private final byte[] token;
 
     public WorkerInternalController(SessionRepository sessions, AnalysisResultRepository results, ObjectMapper om, MetricsService metrics,
-                                    NotificationService notifications, SessionPetRepository sessionPets,
+                                    NotificationService notifications, SessionPetRepository sessionPets, ZoneRepository zones,
                                     @Value("${app.worker.token}") String token) {
         this.sessions = sessions;
         this.results = results;
@@ -49,17 +52,21 @@ public class WorkerInternalController {
         this.metrics = metrics;
         this.notifications = notifications;
         this.sessionPets = sessionPets;
+        this.zones = zones;
         this.token = token.getBytes(StandardCharsets.UTF_8);
     }
 
     public record ProgressRequest(@NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double progress) {}
     public record ResultRequest(@NotBlank String idempotencyKey, @NotBlank String modelVersion, @NotNull @Min(1) Integer durationSec,
                                 JsonNode tracks, JsonNode events, JsonNode placeStats) {}
+    public record WorkerZone(String name, JsonNode polygon) {}
+    /** 워커가 분석에 쓰는 값. 구역은 등록한 순서이고 좌표는 0~1로 정규화돼 있다. */
+    public record StartResponse(Long sessionId, SessionStatus status, int petCount, java.util.List<WorkerZone> zones) {}
     public record FailureRequest(@NotBlank String reason, @NotNull @Min(1) Integer attempt) {}
 
     @PostMapping("/analysis-start")
     @Transactional
-    public ApiResponse<Map<String, Object>> start(@RequestHeader(value = "X-Worker-Token", required = false) String t,
+    public ApiResponse<StartResponse> start(@RequestHeader(value = "X-Worker-Token", required = false) String t,
                                                   @PathVariable Long id) {
         auth(t);
         Session s = find(id);
@@ -68,7 +75,17 @@ public class WorkerInternalController {
             s.moveTo(SessionStatus.ANALYZING);
             s.setProgress(0.0);
         }
-        return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus()));
+        int petCount = sessionPets.findBySessionIdIn(java.util.List.of(s.getId())).size();
+        return ApiResponse.ok(new StartResponse(s.getId(), s.getStatus(), petCount,
+            zones.findBySceneIdOrderByIdAsc(s.getSceneId()).stream().map(this::toWorkerZone).toList()));
+    }
+
+    private WorkerZone toWorkerZone(Zone z) {
+        try {
+            return new WorkerZone(z.getName(), om.readTree(z.getPolygonJson()));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @PutMapping("/progress")

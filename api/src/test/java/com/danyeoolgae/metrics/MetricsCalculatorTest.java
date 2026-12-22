@@ -62,6 +62,17 @@ class MetricsCalculatorTest {
     }
 
     @Test
+    void stillIsCalmOnlyAwayFromTheDoor() throws Exception {
+        String still = "{\"events\":[{\"trackId\":1,\"type\":\"STATE\",\"label\":\"STILL\",\"startSec\":50,\"endSec\":500,\"zone\":\"%s\"}]}";
+        Features rug = MetricsCalculator.compute(json(still.formatted("러그")), 600);
+        assertEquals(50, rug.calmAfterSec());
+        assertNull(rug.anxietyOnsetSec());
+        Features door = MetricsCalculator.compute(json(still.formatted("현관")), 600);
+        assertNull(door.calmAfterSec());
+        assertEquals(50, door.anxietyOnsetSec()); // 문 앞에서 움직이지 않고 기다리는 것은 안정이 아니다
+    }
+
+    @Test
     void emptyEventsHasNoData() throws Exception {
         assertFalse(MetricsCalculator.hasData(json("{\"events\":[]}")));
     }

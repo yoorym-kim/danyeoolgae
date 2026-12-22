@@ -41,6 +41,8 @@ class AnalysisQueueFlowTest {
     /** 업로드까지 끝낸 세션(ENDED)을 만든다. */
     private long endedSession(String t) throws Exception {
         long scene = body(call(t, "/api/v1/scenes", "{\"name\":\"거실\"}")).at("/data/sceneId").asLong();
+        mvc.perform(put("/api/v1/scenes/" + scene + "/zones").header("Authorization", "Bearer " + t).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"zones\":[{\"name\":\"현관\",\"polygon\":[[0,0],[0.3,0],[0.3,1]]}]}")).andExpect(status().isOk());
         long pet = body(call(t, "/api/v1/pets", "{\"name\":\"보리\",\"species\":\"DOG\"}")).at("/data/petId").asLong();
         long sid = body(call(t, "/api/v1/sessions", "{\"sceneId\":" + scene + ",\"petIds\":[" + pet + "],\"mode\":\"UPLOAD\"}")).at("/data/sessionId").asLong();
         String base = "/api/v1/sessions/" + sid + "/upload";
@@ -65,7 +67,9 @@ class AnalysisQueueFlowTest {
 
         String api = "/api/v1/internal/sessions/" + sid;
         mvc.perform(post(api + "/analysis-start")).andExpect(status().isUnauthorized());
-        internal(post(api + "/analysis-start"), "").andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ANALYZING"));
+        internal(post(api + "/analysis-start"), "").andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ANALYZING"))
+            .andExpect(jsonPath("$.data.petCount").value(1)).andExpect(jsonPath("$.data.zones[0].name").value("현관"))
+            .andExpect(jsonPath("$.data.zones[0].polygon[1][0]").value(0.3)); // Z002 워커가 구역 체류를 계산할 좌표
         internal(post(api + "/analysis-start"), "").andExpect(status().isOk()); // 멱등
         internal(put(api + "/progress"), "{\"progress\":0.4}").andExpect(status().isOk());
         mvc.perform(get("/api/v1/sessions/" + sid).header("Authorization", "Bearer " + t))

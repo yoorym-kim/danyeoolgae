@@ -11,8 +11,11 @@ class ApiClient:
     def _url(self, session_id: int, path: str) -> str:
         return f"{self.base}/api/v1/internal/sessions/{session_id}/{path}"
 
-    def start(self, session_id: int) -> None:
-        self.http.post(self._url(session_id, "analysis-start"), headers=self.headers, timeout=30).raise_for_status()
+    def start(self, session_id: int) -> dict:
+        """분석에 필요한 구역 좌표(zones)와 마릿수(petCount)를 받는다."""
+        res = self.http.post(self._url(session_id, "analysis-start"), headers=self.headers, timeout=30)
+        res.raise_for_status()
+        return res.json()["data"]
 
     def progress(self, session_id: int, value: float) -> None:
         self.http.put(self._url(session_id, "progress"), headers=self.headers,
