@@ -22,6 +22,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import com.danyeoolgae.config.TimeConfig;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -43,10 +45,13 @@ public class SessionController {
     private final CurrentHousehold household;
     private final SessionEventService eventService;
     private final SessionMetricsRepository metrics;
+    private final Clock clock;
+    static final int CLOCK_SKEW_MINUTES = 5; // 기기 시계 오차 허용
+    static final String STARTED_AT = "세션 시작 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss)";
 
     public SessionController(SessionRepository sessions, SessionPetRepository sessionPets, SceneRepository scenes,
                              PetRepository pets, CurrentHousehold household, SessionEventService eventService,
-                             SessionMetricsRepository metrics) {
+                             SessionMetricsRepository metrics, Clock clock) {
         this.sessions = sessions;
         this.sessionPets = sessionPets;
         this.scenes = scenes;
@@ -54,15 +59,18 @@ public class SessionController {
         this.household = household;
         this.eventService = eventService;
         this.metrics = metrics;
+        this.clock = clock;
     }
 
     public record CreateSession(@NotNull Long sceneId, @NotEmpty List<Long> petIds, @NotBlank String mode,
-                                @Min(1) @Max(720) Integer plannedMinutes, LocalDateTime startedAt) {}
+                                @Min(1) @Max(720) Integer plannedMinutes,
+                                @Schema(description = STARTED_AT + ". 생략하면 현재 시각") LocalDateTime startedAt) {}
     public record SessionCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status) {}
     public record SessionDetail(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double progress,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String modelVersion) {}
     public record Item(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Long> petIds, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status,
-                       @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime startedAt) {}
+                       @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade,
+                       @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = STARTED_AT) LocalDateTime startedAt) {}
     public record PageDto(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Item> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
 
     @PostMapping
@@ -73,6 +81,10 @@ public class SessionController {
         if (!"UPLOAD".equals(r.mode())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "현재는 UPLOAD 모드만 지원합니다(LIVE는 준비 중).");
         }
+        LocalDateTime now = LocalDateTime.now(clock.withZone(TimeConfig.KOREA));
+        if (r.startedAt() != null && r.startedAt().isAfter(now.plusMinutes(CLOCK_SKEW_MINUTES))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "시작 시각은 미래일 수 없습니다.");
+        }
         scenes.findByIdAndHouseholdId(r.sceneId(), hid)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SCENE_NOT_FOUND", "장면을 찾을 수 없습니다."));
         for (Long petId : r.petIds()) {
@@ -80,7 +92,7 @@ public class SessionController {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "우리 가구의 반려동물이 아닙니다."));
         }
         Session s = sessions.save(new Session(hid, r.sceneId(), r.mode(), r.plannedMinutes(),
-            r.startedAt() != null ? r.startedAt() : LocalDateTime.now()));
+            r.startedAt() != null ? r.startedAt() : now));
         r.petIds().stream().distinct().forEach(id -> sessionPets.save(new SessionPet(s.getId(), id)));
         return ApiResponse.ok(new SessionCreated(s.getId(), s.getStatus()));
     }

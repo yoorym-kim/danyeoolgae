@@ -92,7 +92,7 @@ class NotificationTrendTest {
         getAs(other, "/api/v1/pets/" + pet + "/alerts").andExpect(status().isNotFound());
 
         // 추세: 모두 오늘 시작이라 이번 주 한 구간에 5회
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Seoul")); // startedAt 기본값과 같은 기준
         getAs(t, "/api/v1/pets/" + pet + "/progress?from=" + today.minusDays(7) + "&to=" + today.plusDays(1))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.points.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
             .andExpect(jsonPath("$.data.points[0].avgAnxietyIndex").exists());
