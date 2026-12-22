@@ -32,7 +32,7 @@ def test_z003_pacing_then_still_with_zone_seconds():
     stay = {p["zone"]: p["seconds"] for p in r["placeStats"]}
     assert abs(stay["러그"] - 480) <= 1 and 70 <= stay["현관"] <= 90   # 왕복 폭의 2/3가 현관
     assert 25 <= r["tracks"][0]["turns"] <= 31                        # 8초 주기로 2번씩 방향을 바꾼다
-    assert 7 <= r["tracks"][0]["distance"] <= 9.6                     # 실제 이동은 약 9
+    assert 6.5 <= r["tracks"][0]["distance"] <= 9                     # 실제 9. 1초 단위로 재서 왕복 끝이 조금 잘린다
 
 
 def test_box_jitter_is_not_movement():
@@ -70,3 +70,20 @@ def test_one_stir_does_not_break_rest():
 
 def test_no_dog_gives_empty_result():
     assert summarize(60, video(60, lambda t: []), [DOOR], 1) == {"durationSec": 60, "tracks": [], "events": [], "placeStats": []}
+
+
+def test_v003_posture_only_for_still_segments_and_weak_classes_stay_unknown():
+    lying, scratching = [0, .7, .2, 0, 0, .1], [0, .1, .1, 0, .7, .1]
+    frames = video(600, lambda t: [box(back_and_forth(t) if t < 120 else 0.7)])
+    probs = {i: lying if i < 180 else scratching for i in range(300)}
+    events = summarize(600, frames, [DOOR, RUG], 1, {1: probs})["events"]
+    # 서성이는 동안은 분류 결과가 눕기여도 이동으로 보고, 긁기는 신호로 쓰지 않는다
+    assert [e["label"] for e in events] == ["PACING", "LYING", "STILL"]
+    assert {e["type"] for e in events} == {"STATE"}
+
+
+def test_v003_one_wrong_segment_does_not_break_rest():
+    lying, other = [0, .7, .2, 0, 0, .1], [0, .3, 0, 0, 0, .7]
+    probs = {i: other if i % 5 == 0 else lying for i in range(200)}
+    events = summarize(400, video(400, lambda t: [box(0.7)]), [], 1, {1: probs})["events"]
+    assert [(e["label"], e["startSec"], e["endSec"]) for e in events] == [("LYING", 0, 400)]

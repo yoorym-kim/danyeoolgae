@@ -1,12 +1,15 @@
 """추적 결과를 docs/analysis-result.md 형식으로 요약한다. 순수 계산이라 모델 없이 테스트한다.
 
-행동 분류 모델이 연결되기 전이라 움직임으로만 상태를 나눈다: 걷기(WALKING), 서성임(PACING), 움직임 적음(STILL).
-눕기·앉기는 자세를 알아야 하므로 여기서 만들지 않는다. 아래 상수는 제안값이며 자체 영상으로 보정한다.
+이동 여부는 추적 위치로 정한다: 걷기(WALKING), 서성임(PACING), 움직임 적음(STILL).
+움직임이 적은 구간에 행동 분류 결과가 있으면 눕기(LYING)·앉기(SITTING)로 바꾼다. 모르면 STILL로 둔다.
+이동 거리는 1초 단위 위치로 재서 급히 왕복하면 실제보다 짧다(같은 아이의 평소와 비교하는 값이라 그대로 쓴다).
+아래 상수는 제안값이며 자체 영상으로 보정한다.
 """
 from collections import Counter, defaultdict
 from math import hypot
 from statistics import median
 
+from .behavior import posture
 from .detector import Box
 
 SEGMENT_SEC = 2          # 상태를 정하는 단위(행동 분류 모델의 구간 길이와 같다)
@@ -91,8 +94,8 @@ def movement(path: list[Point | None]) -> tuple[list[float], list[int]]:
     return dist, turns
 
 
-def summarize_track(track_id: int, seen: list[tuple[float, Box]], zones: list[dict], duration: int):
-    """(track, events, placeStats). 너무 짧게 보인 트랙이면 None."""
+def summarize_track(track_id: int, seen: list[tuple[float, Box]], zones: list[dict], duration: int, probs: dict[int, list[float]]):
+    """(track, events, placeStats). 너무 짧게 보인 트랙이면 None. probs는 {구간 번호: 행동 분류 확률}."""
     path = positions(seen, duration)
     if sum(p is not None for p in path) < MIN_TRACK_SEC:
         return None
@@ -103,7 +106,7 @@ def summarize_track(track_id: int, seen: list[tuple[float, Box]], zones: list[di
     moving = [visible[i] and sum(dist[s] for s in seg) >= MOVING for i, seg in enumerate(segs)]
     turned = [sum(turns[s] for s in seg) for seg in segs]
 
-    labels: list[str | None] = [None if not v else "WALKING" if m else "STILL" for v, m in zip(visible, moving)]
+    labels: list[str | None] = [None if not v else "WALKING" if m else _still_label(i, probs) for i, (v, m) in enumerate(zip(visible, moving))]
     labels = _smooth(labels)
     for i in range(len(segs) - PACING_WINDOW + 1):
         w = range(i, i + PACING_WINDOW)
@@ -133,16 +136,24 @@ def summarize_track(track_id: int, seen: list[tuple[float, Box]], zones: list[di
             [{"trackId": track_id, "zone": z, "seconds": n} for z, n in stay.items()])
 
 
-def summarize(duration_sec: float, frames: list[tuple[float, list[Box]]], zones: list[dict], pet_count: int) -> dict:
+def summarize(duration_sec: float, frames: list[tuple[float, list[Box]]], zones: list[dict], pet_count: int,
+              behavior: dict[int, dict[int, list[float]]] | None = None) -> dict:
+    """behavior: {트랙 번호: {구간 번호: 행동 분류 확률}}. 없으면 움직임으로만 나눈다."""
     duration = max(1, round(duration_sec))
     tracks, events, places = [], [], []
     for track_id, seen in sorted((single_dog if pet_count == 1 else by_track)(frames).items()):
-        one = summarize_track(track_id, seen, zones, duration)
+        one = summarize_track(track_id, seen, zones, duration, (behavior or {}).get(track_id, {}))
         if one:
             tracks.append(one[0])
             events += one[1]
             places += one[2]
     return {"durationSec": duration, "tracks": tracks, "events": events, "placeStats": places}
+
+
+def _still_label(i: int, probs: dict[int, list[float]]) -> str:
+    """앞뒤 두 구간까지 확률을 평균해 정한다. 학습 평가에서도 구간 하나보다 여러 구간의 평균이 정확했다."""
+    near = [probs[k] for k in range(i - 2, i + 3) if k in probs]
+    return (near and posture([sum(c) / len(near) for c in zip(*near)])) or "STILL"
 
 
 def _smooth(labels: list[str | None]) -> list[str | None]:

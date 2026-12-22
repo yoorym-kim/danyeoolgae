@@ -23,8 +23,8 @@ class Box:
         return (self.x1 + self.x2) / 2, self.y2
 
 
-def track_dogs(video_path: str, on_progress=lambda v: None):
-    """(영상 길이(초), [(시각(초), [Box])])를 돌려준다. 개가 없는 프레임도 빈 목록으로 남긴다."""
+def track_dogs(video_path: str, on_progress=lambda v: None, on_frame=lambda t, frame, boxes: None):
+    """프레임마다 on_frame(시각, 이미지, 박스)을 부르고, (영상 길이(초), [(시각(초), [Box])])를 돌려준다. 개가 없는 프레임도 빈 목록으로 남긴다."""
     import cv2
     from ultralytics import YOLO
 
@@ -46,7 +46,9 @@ def track_dogs(video_path: str, on_progress=lambda v: None):
             ok, frame = cap.retrieve()
             if not ok:
                 continue
-            frames.append((t, _boxes(model.track(frame, persist=True, classes=[DOG_CLASS], tracker="bytetrack.yaml", verbose=False)[0])))
+            boxes = _boxes(model.track(frame, persist=True, classes=[DOG_CLASS], tracker="bytetrack.yaml", verbose=False)[0])
+            frames.append((t, boxes))
+            on_frame(t, frame, boxes)
             if total > 0:
                 on_progress(min(index / total, 1.0))
         if not frames:
