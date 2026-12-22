@@ -15,6 +15,7 @@ import com.danyeoolgae.repository.PetRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -30,9 +31,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -78,10 +77,28 @@ public class ShareController {
     public record CreateLink(@NotNull @Min(1) @Max(30) Integer expiresInDays,
                              @NotBlank @Pattern(regexp = "SUMMARY|SUMMARY_WITH_CLIPS") String scope) {}
 
+    public record ReportCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"READY"}) String status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int sessionCount) {}
+    public record ReportListItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate fromDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate toDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int sessionCount) {}
+    public record ReportList(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReportListItem> items) {}
+    public record TrendReport(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate fromDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate toDate,
+                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips) {}
+    public record ShareLinkCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long linkId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String url,
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime expiresAt) {}
+    public record ShareLinkItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long linkId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"SUMMARY", "SUMMARY_WITH_CLIPS"}) String scope,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime expiresAt,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) LocalDateTime revokedAt,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int accessCount,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) LocalDateTime lastAccessedAt) {}
+    public record SharedPet(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"DOG"}) String species) {}
+    public record Period(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate from, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate to) {}
+    /** 로그인 없이 보는 응답. 반려동물·가구·사용자 식별자를 넣지 않는다. */
+    public record SharedView(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) SharedPet pet, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Period period, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend,
+                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer) {}
+
     @PostMapping("/pets/{petId}/reports")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public ApiResponse<Map<String, Object>> createReport(@AuthenticationPrincipal Long userId, @PathVariable Long petId,
+    public ApiResponse<ReportCreated> createReport(@AuthenticationPrincipal Long userId, @PathVariable Long petId,
                                                          @Valid @RequestBody CreateReport r) {
         Long hid = household.idOf(userId);
         petOf(petId, hid);
@@ -93,35 +110,34 @@ public class ShareController {
         if (count == 0) throw new ApiException(HttpStatus.CONFLICT, "NO_ANALYZED_SESSION", "기간 안에 분석된 세션이 없습니다.");
         try {
             ShareReport s = reports.save(new ShareReport(hid, petId, r.fromDate(), r.toDate(), count, om.writeValueAsString(trend)));
-            return ApiResponse.ok(Map.of("reportId", s.getId(), "status", "READY", "sessionCount", count));
+            return ApiResponse.ok(new ReportCreated(s.getId(), "READY", count));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
     }
 
     @GetMapping("/pets/{petId}/reports")
-    public ApiResponse<Map<String, Object>> listReports(@AuthenticationPrincipal Long userId, @PathVariable Long petId,
+    public ApiResponse<ReportList> listReports(@AuthenticationPrincipal Long userId, @PathVariable Long petId,
                                                         @RequestParam(defaultValue = "0") int page,
                                                         @RequestParam(defaultValue = "20") int size) {
         Long hid = household.idOf(userId);
         petOf(petId, hid);
         Page<ShareReport> p = reports.findByPetIdAndHouseholdIdOrderByIdDesc(petId, hid,
             PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
-        return ApiResponse.ok(Map.of("items", p.getContent().stream().map(x -> Map.of("reportId", x.getId(),
-            "fromDate", x.getFromDate(), "toDate", x.getToDate(), "sessionCount", x.getSessionCount())).toList()));
+        return ApiResponse.ok(new ReportList(p.getContent().stream()
+            .map(x -> new ReportListItem(x.getId(), x.getFromDate(), x.getToDate(), x.getSessionCount())).toList()));
     }
 
     @GetMapping("/reports/{id}")
-    public ApiResponse<Map<String, Object>> report(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+    public ApiResponse<TrendReport> report(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         ShareReport s = reportOf(id, household.idOf(userId));
-        return ApiResponse.ok(Map.of("reportId", s.getId(), "fromDate", s.getFromDate(), "toDate", s.getToDate(),
-            "trend", trendOf(s), "clips", List.of()));
+        return ApiResponse.ok(new TrendReport(s.getId(), s.getFromDate(), s.getToDate(), trendOf(s), List.of()));
     }
 
     @PostMapping("/reports/{id}/share-links")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    public ApiResponse<Map<String, Object>> createLink(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+    public ApiResponse<ShareLinkCreated> createLink(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                        @Valid @RequestBody CreateLink r) {
         requireOwner(userId);
         ShareReport s = reportOf(id, household.idOf(userId));
@@ -130,22 +146,15 @@ public class ShareController {
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         ShareLink l = links.save(new ShareLink(s.getId(), hash(token), r.scope(), now.plusDays(r.expiresInDays()), now));
-        return ApiResponse.ok(Map.of("linkId", l.getId(), "url", publicUrl + "/share/" + token, "expiresAt", l.getExpiresAt()));
+        return ApiResponse.ok(new ShareLinkCreated(l.getId(), publicUrl + "/share/" + token, l.getExpiresAt()));
     }
 
     @GetMapping("/reports/{id}/share-links")
-    public ApiResponse<List<Map<String, Object>>> listLinks(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+    public ApiResponse<List<ShareLinkItem>> listLinks(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         ShareReport s = reportOf(id, household.idOf(userId));
-        return ApiResponse.ok(links.findByReportIdOrderByIdDesc(s.getId()).stream().map(l -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("linkId", l.getId());
-            m.put("scope", l.getScope());
-            m.put("expiresAt", l.getExpiresAt());
-            m.put("revokedAt", l.getRevokedAt());
-            m.put("accessCount", l.getAccessCount());
-            m.put("lastAccessedAt", l.getLastAccessedAt());
-            return m;
-        }).toList());
+        return ApiResponse.ok(links.findByReportIdOrderByIdDesc(s.getId()).stream()
+            .map(l -> new ShareLinkItem(l.getId(), l.getScope(), l.getExpiresAt(), l.getRevokedAt(), l.getAccessCount(), l.getLastAccessedAt()))
+            .toList());
     }
 
     @DeleteMapping("/share-links/{linkId}")
@@ -162,7 +171,7 @@ public class ShareController {
     /** 로그인 없이 열람. 만료·폐기를 검사하고 접근을 기록한다. 가구·사용자 정보는 내보내지 않는다. */
     @GetMapping("/share/{token}")
     @Transactional
-    public ApiResponse<Map<String, Object>> view(@PathVariable String token) {
+    public ApiResponse<SharedView> view(@PathVariable String token) {
         ShareLink l = links.findByTokenHash(hash(token))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "LINK_NOT_FOUND", "링크를 찾을 수 없습니다."));
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
@@ -171,18 +180,13 @@ public class ShareController {
         l.recordAccess(now);
         ShareReport s = reports.findById(l.getReportId()).orElseThrow();
         Pet pet = pets.findById(s.getPetId()).orElseThrow();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("pet", Map.of("name", pet.getName(), "species", pet.getSpecies()));
-        out.put("period", Map.of("from", s.getFromDate(), "to", s.getToDate()));
-        out.put("trend", trendOf(s));
-        out.put("clips", List.of()); // 대표 클립은 클립 생성 기능 이후에 채운다
-        out.put("disclaimer", DISCLAIMER);
-        return ApiResponse.ok(out);
+        return ApiResponse.ok(new SharedView(new SharedPet(pet.getName(), pet.getSpecies()), new Period(s.getFromDate(), s.getToDate()),
+            trendOf(s), List.of(), DISCLAIMER)); // 대표 클립은 클립 생성 기능 이후에 채운다
     }
 
-    private Object trendOf(ShareReport s) {
+    private List<ProgressService.ProgressPoint> trendOf(ShareReport s) {
         try {
-            return om.readValue(s.getTrendJson(), new TypeReference<List<Map<String, Object>>>() {});
+            return om.readValue(s.getTrendJson(), new TypeReference<List<ProgressService.ProgressPoint>>() {});
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
