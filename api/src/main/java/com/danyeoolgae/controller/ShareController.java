@@ -77,18 +77,22 @@ public class ShareController {
     public record CreateLink(@NotNull @Min(1) @Max(30) Integer expiresInDays,
                              @NotBlank @Pattern(regexp = "SUMMARY|SUMMARY_WITH_CLIPS") String scope) {}
 
+    /** 링크 시각은 저장·비교·응답 모두 UTC. 다른 화면 시각(한국 시각)과 다르다. */
+    static final String UTC = "UTC 기준, 시간대 없음";
+
     public record ReportCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"READY"}) String status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int sessionCount) {}
     public record ReportListItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate fromDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate toDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int sessionCount) {}
-    public record ReportList(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReportListItem> items) {}
-    public record TrendReport(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate fromDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate toDate,
-                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips) {}
+    public record ReportList(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReportListItem> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
+    public record TrendReport(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate fromDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate toDate,
+                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int sessionCount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips,
+                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer) {}
     public record ShareLinkCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long linkId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String url,
-                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime expiresAt) {}
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "만료 시각. " + UTC) LocalDateTime expiresAt) {}
     public record ShareLinkItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long linkId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"SUMMARY", "SUMMARY_WITH_CLIPS"}) String scope,
-                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime expiresAt,
-                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) LocalDateTime revokedAt,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "만료 시각. " + UTC) LocalDateTime expiresAt,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "폐기 시각. " + UTC) LocalDateTime revokedAt,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int accessCount,
-                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) LocalDateTime lastAccessedAt) {}
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "마지막 열람 시각. " + UTC) LocalDateTime lastAccessedAt) {}
     public record SharedPet(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"DOG"}) String species) {}
     public record Period(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate from, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate to) {}
     /** 로그인 없이 보는 응답. 반려동물·가구·사용자 식별자를 넣지 않는다. */
@@ -125,13 +129,15 @@ public class ShareController {
         Page<ShareReport> p = reports.findByPetIdAndHouseholdIdOrderByIdDesc(petId, hid,
             PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
         return ApiResponse.ok(new ReportList(p.getContent().stream()
-            .map(x -> new ReportListItem(x.getId(), x.getFromDate(), x.getToDate(), x.getSessionCount())).toList()));
+            .map(x -> new ReportListItem(x.getId(), x.getFromDate(), x.getToDate(), x.getSessionCount())).toList(),
+            p.getNumber(), p.getTotalElements()));
     }
 
     @GetMapping("/reports/{id}")
     public ApiResponse<TrendReport> report(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         ShareReport s = reportOf(id, household.idOf(userId));
-        return ApiResponse.ok(new TrendReport(s.getId(), s.getFromDate(), s.getToDate(), trendOf(s), List.of()));
+        return ApiResponse.ok(new TrendReport(s.getId(), s.getPetId(), s.getFromDate(), s.getToDate(), s.getSessionCount(),
+            trendOf(s), List.of(), DISCLAIMER));
     }
 
     @PostMapping("/reports/{id}/share-links")

@@ -85,8 +85,11 @@ class ShareContractTest {
         send(post("/api/v1/pets/" + pet + "/reports"), "{" + PERIOD + "}");
 
         assertEquals(expected("{\"items\":[{\"reportId\":" + (report + 1) + "," + PERIOD + ",\"sessionCount\":1},"
-            + "{\"reportId\":" + report + "," + PERIOD + ",\"sessionCount\":1}]}"), send(get("/api/v1/pets/" + pet + "/reports"), null));
-        assertEquals(expected("{\"reportId\":" + report + "," + PERIOD + ",\"trend\":" + TREND + ",\"clips\":[]}"),
+            + "{\"reportId\":" + report + "," + PERIOD + ",\"sessionCount\":1}],\"page\":0,\"totalElements\":2}"), send(get("/api/v1/pets/" + pet + "/reports"), null));
+        assertEquals(expected("{\"items\":[{\"reportId\":" + report + "," + PERIOD + ",\"sessionCount\":1}],\"page\":1,\"totalElements\":2}"),
+            send(get("/api/v1/pets/" + pet + "/reports?page=1&size=1"), null));
+        assertEquals(expected("{\"reportId\":" + report + ",\"petId\":" + pet + "," + PERIOD + ",\"sessionCount\":1,\"trend\":" + TREND
+            + ",\"clips\":[],\"disclaimer\":\"" + DISCLAIMER + "\"}"),
             send(get("/api/v1/reports/" + report), null));
 
         JsonNode link = send(post("/api/v1/reports/" + report + "/share-links"), "{\"expiresInDays\":7,\"scope\":\"SUMMARY\"}");
@@ -94,6 +97,10 @@ class ShareContractTest {
         String url = link.at("/data/url").asText();
         String share = url.substring(url.lastIndexOf('/') + 1);
         assertTrue(url.matches("http://localhost:5173/share/[A-Za-z0-9_-]{43}"), url);
+        // 서버 시간대와 무관하게 UTC 기준(한국 시각으로 저장하면 9시간 어긋난다)
+        var expiresAt = java.time.LocalDateTime.parse(link.at("/data/expiresAt").asText());
+        var utcIn7Days = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusDays(7);
+        assertTrue(java.time.Duration.between(expiresAt, utcIn7Days).abs().toMinutes() < 5, expiresAt.toString());
         ((ObjectNode) link.path("data")).put("url", "U");
         maskTime(link.path("data"), "expiresAt");
         assertEquals(expected("{\"linkId\":" + linkId + ",\"url\":\"U\",\"expiresAt\":\"T\"}"), link);
@@ -122,5 +129,33 @@ class ShareContractTest {
         String stored = "[{\"date\":\"2026-03-04\",\"sessions\":2,\"avgAnxietyOnsetSec\":90,\"avgAnxietyIndex\":40,\"stableRatio\":0.5}]";
         jdbc.update("update share_reports set trend_json = ? where id = ?", stored, report);
         assertEquals(om.readTree(stored), send(get("/api/v1/reports/" + report), null).at("/data/trend"));
+    }
+
+    @Test
+    void E001_E002_E003_openApiExposesFieldsAndUtcDescription() throws Exception {
+        JsonNode schemas = send(get("/api/v1/docs"), null).at("/components/schemas");
+        assertFields(schemas, "ReportCreated", "reportId,status,sessionCount");
+        assertFields(schemas, "ReportList", "items,page,totalElements");
+        assertFields(schemas, "ReportListItem", "reportId,fromDate,toDate,sessionCount");
+        assertFields(schemas, "TrendReport", "reportId,petId,fromDate,toDate,sessionCount,trend,clips,disclaimer");
+        assertFields(schemas, "ShareLinkCreated", "linkId,url,expiresAt");
+        assertFields(schemas, "ShareLinkItem", "linkId,scope,expiresAt,revokedAt,accessCount,lastAccessedAt");
+        assertFields(schemas, "SharedView", "pet,period,trend,clips,disclaimer");
+        assertFields(schemas, "SharedPet", "name,species");
+        assertFields(schemas, "Period", "from,to");
+        for (String view : new String[] {"TrendReport", "SharedView"}) {
+            assertEquals("#/components/schemas/ProgressPoint", schemas.at("/" + view + "/properties/trend/items/$ref").asText());
+        }
+        for (String field : new String[] {"ShareLinkCreated/properties/expiresAt", "ShareLinkItem/properties/expiresAt",
+            "ShareLinkItem/properties/revokedAt", "ShareLinkItem/properties/lastAccessedAt"}) {
+            String description = schemas.at("/" + field + "/description").asText();
+            assertTrue(description.contains("UTC 기준, 시간대 없음"), field + ": " + description);
+        }
+    }
+
+    private void assertFields(JsonNode schemas, String name, String fields) {
+        java.util.Set<String> actual = new java.util.HashSet<>();
+        schemas.at("/" + name + "/properties").fieldNames().forEachRemaining(actual::add);
+        assertEquals(java.util.Set.of(fields.split(",")), actual, name);
     }
 }
