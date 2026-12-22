@@ -77,7 +77,9 @@ public class SessionController {
     public record SessionDetail(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double progress,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String modelVersion,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = STARTED_AT) LocalDateTime startedAt,
-                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean needsAssignment) {}
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean needsAssignment,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Long> petIds,
+                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PetGrade> petGrades) {}
     public record PetGrade(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId,
                            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade) {}
     public record Item(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Long> petIds, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status,
@@ -114,11 +116,12 @@ public class SessionController {
     public ApiResponse<SessionDetail> detail(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         Session s = sessions.findByIdAndHouseholdId(id, household.idOf(userId))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
-        boolean multi = sessionPets.findBySessionIdIn(List.of(id)).size() > 1;
-        boolean needsAssignment = multi && s.getStatus() == SessionStatus.ANALYZED && metrics.findBySessionId(id).isEmpty()
+        List<Long> petIds = sessionPets.findBySessionIdIn(List.of(id)).stream().map(SessionPet::getPetId).toList();
+        List<SessionMetrics> rows = metrics.findBySessionId(id);
+        boolean needsAssignment = petIds.size() > 1 && s.getStatus() == SessionStatus.ANALYZED && rows.isEmpty()
             && trackService.withTracks(List.of(id)).contains(id);
         return ApiResponse.ok(new SessionDetail(s.getId(), s.getStatus(), s.getProgress(), s.getMode(), s.getModelVersion(), s.getStartedAt(),
-            needsAssignment));
+            needsAssignment, petIds, petGrades(rows)));
     }
 
     @GetMapping("/{id}/events")
@@ -157,13 +160,17 @@ public class SessionController {
             .map(Session::getId).toList());
         List<Item> items = p.getContent().stream().map(s -> {
             List<Long> pets = petsBySession.getOrDefault(s.getId(), List.of());
-            List<PetGrade> grades = metricsBySession.getOrDefault(s.getId(), List.of()).stream()
-                .sorted(Comparator.comparing(SessionMetrics::getPetId))
-                .map(m -> new PetGrade(m.getPetId(), m.getGrade())).toList();
+            List<PetGrade> grades = petGrades(metricsBySession.getOrDefault(s.getId(), List.of()));
             // 여러 마리 세션은 대표 등급이 없다. 아이별 등급은 petGrades
             String grade = pets.size() == 1 && !grades.isEmpty() ? grades.get(0).grade() : null;
             return new Item(s.getId(), pets, s.getStatus(), grade, s.getStartedAt(), unassigned.contains(s.getId()), grades);
         }).toList();
         return ApiResponse.ok(new PageDto(items, p.getNumber(), p.getTotalElements()));
+    }
+
+    /** 목록과 상세가 같이 쓴다. petId 순. */
+    private static List<PetGrade> petGrades(List<SessionMetrics> rows) {
+        return rows.stream().sorted(Comparator.comparing(SessionMetrics::getPetId))
+            .map(m -> new PetGrade(m.getPetId(), m.getGrade())).toList();
     }
 }

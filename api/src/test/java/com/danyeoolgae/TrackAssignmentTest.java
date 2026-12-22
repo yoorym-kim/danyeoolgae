@@ -352,6 +352,27 @@ class TrackAssignmentTest {
             + "],\"mode\":\"UPLOAD\",\"startedAt\":\"" + startedAt + "\"}").data().path("sessionId").asLong();
     }
 
+    /** S006: 상세의 petIds·petGrades는 목록 항목과 같다. 지정 전이면 petGrades는 빈 배열이다. */
+    @Test
+    void P004_S006_sessionDetailHasSamePetsAndGradesAsList() throws Exception {
+        Home h = home("ta11@example.com");
+        long sid = twoDogSession(h);
+        JsonNode before = send(h.token, get("/api/v1/sessions/" + sid), null).data();
+        assertEquals(om.readTree("[" + h.a + "," + h.b + "]"), before.path("petIds"));
+        assertEquals(om.readTree("[]"), before.path("petGrades"));
+
+        assign(h.token, sid, 2, h.b, 1, h.a);
+        JsonNode after = send(h.token, get("/api/v1/sessions/" + sid), null).data();
+        JsonNode item = listItem(h, sid);
+        assertEquals(item.path("petIds"), after.path("petIds"));
+        assertEquals(item.path("petGrades"), after.path("petGrades"));
+        assertEquals(h.a, after.at("/petGrades/0/petId").asLong());
+        assertEquals(h.b, after.at("/petGrades/1/petId").asLong());
+
+        JsonNode required = send(null, get("/api/v1/docs"), null).body.at("/components/schemas/SessionDetail/required");
+        assertTrue(required.toString().contains("\"petIds\"") && required.toString().contains("\"petGrades\""));
+    }
+
     @Test
     void P004_openApiExposesNewFields() throws Exception {
         JsonNode schemas = send(null, get("/api/v1/docs"), null).body.at("/components/schemas");

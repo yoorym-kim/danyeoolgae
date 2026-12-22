@@ -43,7 +43,7 @@ class SessionUploadContractTest {
         JsonNode created = send(t, post("/api/v1/sessions"), "{\"sceneId\":" + scene + ",\"petIds\":[" + pet + "],\"mode\":\"UPLOAD\",\"startedAt\":\"2026-03-03T10:00:00\"}");
         long sid = created.at("/data/sessionId").asLong();
         assertData("{\"sessionId\":" + sid + ",\"status\":\"PLANNED\"}", created);
-        assertData("{\"sessionId\":" + sid + ",\"status\":\"PLANNED\",\"progress\":null,\"mode\":\"UPLOAD\",\"modelVersion\":null,\"startedAt\":\"2026-03-03T10:00:00\",\"needsAssignment\":false}",
+        assertData("{\"sessionId\":" + sid + ",\"status\":\"PLANNED\",\"progress\":null,\"mode\":\"UPLOAD\",\"modelVersion\":null,\"startedAt\":\"2026-03-03T10:00:00\",\"needsAssignment\":false,\"petIds\":[" + pet + "],\"petGrades\":[]}",
             send(t, get("/api/v1/sessions/" + sid), null));
 
         String base = "/api/v1/sessions/" + sid + "/upload";
@@ -65,7 +65,7 @@ class SessionUploadContractTest {
         JsonNode docs = send(null, get("/api/v1/docs"), null);
         assertSchema(docs, "/api/v1/sessions", "post", "201", "SessionCreated", "sessionId:integer,status:string");
         assertSchema(docs, "/api/v1/sessions/{id}", "get", "200", "SessionDetail",
-            "sessionId:integer,status:string,progress:number,mode:string,modelVersion:string,startedAt:string,needsAssignment:boolean");
+            "sessionId:integer,status:string,progress:number,mode:string,modelVersion:string,startedAt:string,needsAssignment:boolean,petIds:array,petGrades:array");
         assertSchema(docs, "/api/v1/sessions/{id}/upload", "post", "201", "UploadStarted", "uploadId:string,partSize:integer,totalParts:integer");
         assertSchema(docs, "/api/v1/sessions/{id}/upload/part-urls", "post", "200", "PartUrls", "urls:array");
         assertSchema(docs, "/api/v1/sessions/{id}/upload/complete", "post", "200", "UploadCompleted",
