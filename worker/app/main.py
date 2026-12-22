@@ -25,6 +25,9 @@ def run() -> None:
         s3.download_file(cfg.bucket, key, path)
         return path
 
+    def upload(key: str, jpg: bytes) -> None:
+        s3.put_object(Bucket=cfg.bucket, Key=key, Body=jpg, ContentType="image/jpeg")
+
     log.info("워커 시작: 큐를 폴링합니다.")
     while True:
         resp = sqs.receive_message(
@@ -34,7 +37,7 @@ def run() -> None:
         )
         for m in resp.get("Messages", []):
             count = int(m["Attributes"]["ApproximateReceiveCount"])
-            done = handle_message(m["Body"], count, api, download, analyzer.analyze, analyzer.MODEL_VERSION, cfg.max_attempts)
+            done = handle_message(m["Body"], count, api, download, upload, analyzer.analyze, analyzer.MODEL_VERSION, cfg.max_attempts)
             if done:
                 sqs.delete_message(QueueUrl=cfg.queue_url, ReceiptHandle=m["ReceiptHandle"])
 

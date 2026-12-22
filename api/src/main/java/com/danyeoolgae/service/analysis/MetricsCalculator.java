@@ -14,13 +14,13 @@ import java.util.Set;
  * 입력 형식:
  *  - durationSec: 영상 길이(초)
  *  - tracks[]: {trackId, distance(정규화 프레임 단위 이동 총거리), turns(방향 전환 횟수)}
- *  - events[]: {trackId, type: STATE|ABNORMAL, label(STATE일 때 LYING|SITTING|STANDING|WALKING|PACING), startSec, endSec, zone?}
+ *  - events[]: {trackId, type: STATE|ABNORMAL, label(STATE일 때 LYING|SITTING|STANDING|STILL|WALKING|PACING), startSec, endSec, zone?}
  *  - placeStats[]: {trackId, zone, seconds}
  *
  * 아래 상수는 제안값이며 자체 영상으로 보정해야 한다.
  */
 public final class MetricsCalculator {
-    static final int CALM_MIN_SEC = 300;          // 눕기·앉기가 이만큼 이어지면 "안정"
+    static final int CALM_MIN_SEC = 300;          // 안정 상태가 이만큼 이어지면 "안정"
     static final int DOOR_STAY_MIN_SEC = 60;      // 문 구역에서 이만큼 안정 없이 머물면 불안 행동의 시작
     static final double REF_DISTANCE_PER_MIN = 1.0;
     static final double REF_TURNS_PER_MIN = 2.0;
@@ -30,6 +30,12 @@ public final class MetricsCalculator {
 
     public static boolean isDoorZone(String zone) {
         return zone != null && (zone.contains("현관") || zone.contains("문"));
+    }
+
+    /** 안정으로 보는 상태. 자세를 모르는 STILL(움직임 적음)은 문 구역 밖에서만 안정으로 본다(문 앞에 서서 기다리는 것일 수 있다). */
+    static boolean isCalm(JsonNode e) {
+        String label = e.path("label").asText();
+        return CALM.contains(label) || ("STILL".equals(label) && !isDoorZone(e.path("zone").asText(null)));
     }
 
     /** 분석할 개체: 상태 이벤트 시간이 가장 긴 트랙(한 마리 영상 기준). 이벤트가 없으면 null. */
@@ -83,13 +89,13 @@ public final class MetricsCalculator {
         return new Features(durationSec, calmAfter, onset, doorRatio, pacing, zoneStay);
     }
 
-    /** 눕기·앉기가 CALM_MIN_SEC 이상 이어지기 시작한 시각(초). 끊김이 1초 이하면 이어진 것으로 본다. */
+    /** 안정 상태가 CALM_MIN_SEC 이상 이어지기 시작한 시각(초). 끊김이 1초 이하면 이어진 것으로 본다. */
     static Integer firstCalm(List<JsonNode> events) {
         Integer start = null;
         int end = 0;
         for (JsonNode e : events) {
             if (!"STATE".equals(e.path("type").asText())) continue;
-            boolean calm = CALM.contains(e.path("label").asText());
+            boolean calm = isCalm(e);
             int s = e.path("startSec").asInt(), f = e.path("endSec").asInt();
             if (calm && start != null && s - end <= 1) {
                 end = f;
@@ -114,7 +120,7 @@ public final class MetricsCalculator {
         String label = e.path("label").asText();
         return "ABNORMAL".equals(type)
             || ("STATE".equals(type) && "PACING".equals(label))
-            || ("STATE".equals(type) && !CALM.contains(label) && isDoorZone(e.path("zone").asText(null))
+            || ("STATE".equals(type) && !isCalm(e) && isDoorZone(e.path("zone").asText(null))
                 && e.path("endSec").asInt() - e.path("startSec").asInt() >= DOOR_STAY_MIN_SEC);
     }
 }
