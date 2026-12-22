@@ -16,3 +16,4 @@
 | 12/22 | 클라우드·터미널 세션 역할 분담 | Opus | 0 | 문서만 변경 | 조율자 세션이 직접 수행 |
 | 12/22 | R009 R006 S006 요약·리포트·추세·목록 DTO화, 목록 grade (백엔드 세션) | Sonnet | 1 (ShareController 타입 누락 컴파일 오류) | 33개 통과 | reviewer: 쿼리 수 테스트가 스케줄러 쿼리를 세어 간헐 실패 → 요청 스레드만 세도록 수정. 발행 주기 1ms 강제 실행 23회 중 1회는 원인 미확인 실패 |
 | 12/22 | S001 R006 startedAt 한국 시각 통일·미래 값 거부 (백엔드 세션) | Sonnet | 0 | 37개 통과(TZ=UTC, Asia/Seoul, UTC+14) | 기존 ShareLinkTest가 한국 시간대에서 실패하던 것도 수정(테스트만). 기존에 UTC로 저장된 행은 보정하지 않음 |
+| 12/22 | S006 상세 startedAt 추가, S001 Z 붙은 startedAt 거부, main 머지·dev-log merge=union (백엔드 세션) | Sonnet | 0 | 38개 통과(TZ=UTC, Asia/Seoul) | reviewer: Z가 조용히 버려져 9시간 어긋나는 결함 → 400으로 거부. 앞선 "23회"는 강제 실행 횟수 정정 |

@@ -23,6 +23,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import com.danyeoolgae.config.TimeConfig;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.OptBoolean;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -64,7 +66,8 @@ public class SessionController {
 
     public record CreateSession(@NotNull Long sceneId, @NotEmpty List<Long> petIds, @NotBlank String mode,
                                 @Min(1) @Max(720) Integer plannedMinutes,
-                                @Schema(description = STARTED_AT + ". 생략하면 현재 시각") LocalDateTime startedAt) {}
+                                @Schema(description = STARTED_AT + ". 생략하면 현재 시각")
+                                @JsonFormat(lenient = OptBoolean.FALSE) LocalDateTime startedAt) {} // Z를 버리지 않고 거부
     public record SessionCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status) {}
     public record SessionDetail(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double progress,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String modelVersion,

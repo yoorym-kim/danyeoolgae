@@ -107,6 +107,18 @@ class StartedAtTimezoneTest {
     }
 
     @Test
+    void S001_startedAtWithTimezoneIsRejected() throws Exception {
+        signUp("tz4@example.com");
+        // Z를 버리고 받으면 한국 시각으로 읽혀 9시간 어긋난다
+        for (String value : new String[] {"2026-03-08T15:30:00Z", "2026-03-08T15:30:00.000Z", "2026-03-09T00:30:00+09:00"}) {
+            assertEquals("INVALID_INPUT", create(value).path("code").asText(), value);
+        }
+        for (String value : new String[] {"2026-03-09T00:30", "2026-03-09T00:30:00", "2026-03-09T00:30:00.000"}) {
+            assertEquals("SUCCESS", create(value).path("code").asText(), value);
+        }
+    }
+
+    @Test
     void R006_recordsAroundMidnightGroupByKoreanDate() throws Exception {
         signUp("tz3@example.com");
         analyze(create("2026-03-08T23:59:00").at("/data/sessionId").asLong()); // 일요일 밤
