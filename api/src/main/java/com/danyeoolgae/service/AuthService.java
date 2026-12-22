@@ -55,7 +55,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_DUPLICATED", "이미 가입된 이메일입니다.");
         }
         User u = users.save(new User(email, encoder.encode(password), nickname));
-        Household h = households.save(new Household(nickname + "네"));
+        Household h = households.save(new Household(nickname == null ? "우리집" : nickname + "네"));
         members.save(new HouseholdMember(h.getId(), u.getId(), "OWNER"));
         return new Signed(u.getId(), u.getEmail(), u.getNickname(), h.getId());
     }

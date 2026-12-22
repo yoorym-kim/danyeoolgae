@@ -4,6 +4,7 @@ import com.danyeoolgae.entity.SessionMetrics;
 import com.danyeoolgae.repository.SessionMetricsRepository;
 import com.danyeoolgae.entity.SessionPet;
 import com.danyeoolgae.repository.SessionPetRepository;
+import com.danyeoolgae.service.EvidenceService;
 import com.danyeoolgae.service.MetricsService;
 
 import com.danyeoolgae.global.exception.ApiException;
@@ -17,6 +18,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -43,9 +45,12 @@ public class ReportController {
     private final MetricsService metricsService;
     private final CurrentHousehold household;
     private final ObjectMapper om;
+    private final EvidenceService evidenceService;
 
     public ReportController(SessionRepository sessions, SessionMetricsRepository metrics, MetricsService metricsService,
-                            CurrentHousehold household, ObjectMapper om, SessionPetRepository sessionPets) {
+                            CurrentHousehold household, ObjectMapper om, SessionPetRepository sessionPets,
+                            EvidenceService evidenceService) {
+        this.evidenceService = evidenceService;
         this.sessionPets = sessionPets;
         this.sessions = sessions;
         this.metrics = metrics;
@@ -62,11 +67,17 @@ public class ReportController {
     public record SessionReport(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndex, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learning,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReportCharts charts, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Comparison comparison, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Recommendation> recommendations,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer) {}
-    public record ReportCharts(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<MetricBar> metrics, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ZoneStay> zoneStay) {}
+    public record ReportCharts(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<MetricBar> metrics, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ZoneStay> zoneStay,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "지정한 구역 밖에 있었거나 화면에 안 보인 시간(초). 판단 불가면 null") Integer otherSec) {}
     public record MetricBar(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"calmDelay", "onsetEarliness", "doorZoneRatio", "pacingScore"}) String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double value,
                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double baseline) {}
     public record ZoneStay(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String zone, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int seconds) {}
-    public record Comparison(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long previousSessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndexDelta, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ZoneChange> changes) {}
+    public record Comparison(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long previousSessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndexDelta, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ZoneChange> changes,
+                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) PreviousSession previous) {}
+    /** 바로 앞 외출의 요약. startedAt은 한국 시각, 시간대 없음. */
+    public record PreviousSession(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime startedAt, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade,
+                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int anxietyIndex, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int durationSec, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer calmAfterSec,
+                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyOnsetSec) {}
     public record ZoneChange(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String zone, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"체류 시간 증가", "체류 시간 감소"}) String note) {}
     /** plannedMinutes는 EXTEND일 때만 있고, 그 외에는 필드 자체가 없다. */
     public record Recommendation(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"KEEP", "EXTEND", "STEP_BACK", "NONE"}) String type, @JsonInclude(JsonInclude.Include.NON_NULL) Integer plannedMinutes,
@@ -94,8 +105,23 @@ public class ReportController {
         stay.forEach((zone, sec) -> zoneStay.add(new ZoneStay(zone, sec)));
 
         return ApiResponse.ok(new SessionReport(id, m.getPetId(), m.getGrade(), m.getAnxietyIndex(), m.isLearning(),
-            new ReportCharts(metricBars(m), zoneStay), comparison(m, stay, prev.isEmpty() ? null : prev.get(0)),
+            new ReportCharts(metricBars(m), zoneStay, otherSec(m, stay)), comparison(m, stay, prev.isEmpty() ? null : prev.get(0)),
             List.of(suggestion(m, streak(m, l.session), l.session)), DISCLAIMER));
+    }
+
+    /** R009 결과가 나온 영상 구간. */
+    @GetMapping("/evidence")
+    public ApiResponse<EvidenceService.SessionEvidence> evidence(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+                                                                 @RequestParam(required = false) Long petId) {
+        Loaded l = load(userId, id, petId);
+        boolean multi = sessionPets.findBySessionIdIn(List.of(id)).size() > 1;
+        return ApiResponse.ok(evidenceService.of(l.session, l.metrics.getPetId(), multi));
+    }
+
+    /** 구역이 겹치면 합이 영상 길이를 넘을 수 있어 0 밑으로 내려가지 않게 한다. */
+    private static Integer otherSec(SessionMetrics m, Map<String, Integer> stay) {
+        if ("UNKNOWN".equals(m.getGrade())) return null;
+        return Math.max(0, m.getDurationSec() - stay.values().stream().mapToInt(Integer::intValue).sum());
     }
 
     private List<MetricBar> metricBars(SessionMetrics m) {
@@ -122,7 +148,7 @@ public class ReportController {
     }
 
     private Comparison comparison(SessionMetrics m, Map<String, Integer> stay, SessionMetrics prev) {
-        if (prev == null) return new Comparison(null, null, List.of());
+        if (prev == null) return new Comparison(null, null, List.of(), null);
         Integer delta = m.getAnxietyIndex() == null ? null : m.getAnxietyIndex() - prev.getAnxietyIndex();
         Map<String, Integer> before = metricsService.zoneStay(prev);
         List<ZoneChange> changes = new ArrayList<>();
@@ -132,7 +158,9 @@ public class ReportController {
                 changes.add(new ZoneChange(e.getKey(), now > was ? "체류 시간 증가" : "체류 시간 감소"));
             }
         }
-        return new Comparison(prev.getSessionId(), delta, changes);
+        Session previousSession = sessions.findById(prev.getSessionId()).orElseThrow();
+        return new Comparison(prev.getSessionId(), delta, changes, new PreviousSession(prev.getSessionId(), previousSession.getStartedAt(),
+            prev.getGrade(), prev.getAnxietyIndex(), prev.getDurationSec(), prev.getCalmAfterSec(), prev.getAnxietyOnsetSec()));
     }
 
     /** 이번 세션을 포함해 안정 등급이 연속된 횟수. */

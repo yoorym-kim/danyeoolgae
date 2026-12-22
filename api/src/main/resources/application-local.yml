@@ -1,4 +1,4 @@
-# 내 PC에서만 쓰는 설정. AWS·DB 없이 메모리 DB와 가짜 저장소·큐로 실행한다(끄면 데이터가 사라진다).
+# 내 PC에서만 쓰는 설정. AWS·DB 없이 메모리 DB와 임시 폴더 저장소·가짜 큐로 실행한다(끄면 데이터가 사라진다).
 # 아래 값은 공개된 개발용 값이므로 배포 환경에서는 이 프로필을 쓰지 않는다.
 server:
   address: 127.0.0.1
@@ -12,7 +12,7 @@ app:
   jwt:
     secret: local-development-only-secret-do-not-deploy
   storage:
-    type: fake
+    type: local
   queue:
     type: fake
   worker:

@@ -112,8 +112,8 @@ class ReportContractTest {
             + "{\"name\":\"pacingScore\",\"value\":0.0,\"baseline\":" + baseline + "}]";
     }
 
-    private static String report(String head, String bars, String zoneStay, String comparison, String recommendation) {
-        return "{" + head + ",\"charts\":{\"metrics\":" + bars + ",\"zoneStay\":" + zoneStay + "},\"comparison\":" + comparison
+    private static String report(String head, String bars, String zoneStay, String otherSec, String comparison, String recommendation) {
+        return "{" + head + ",\"charts\":{\"metrics\":" + bars + ",\"zoneStay\":" + zoneStay + ",\"otherSec\":" + otherSec + "},\"comparison\":" + comparison
             + ",\"recommendations\":[" + recommendation + "],\"disclaimer\":\"기록과 참고 자료이며 전문가 상담을 권고합니다\"}";
     }
 
@@ -129,24 +129,24 @@ class ReportContractTest {
         assertData(base + ids[0] + "/summary", "{\"sessionId\":#1,\"petId\":#PET,\"grade\":\"STABLE\",\"learning\":true,\"metrics\":" + ZERO_METRICS
             + ",\"anxietyIndex\":0,\"suggestion\":{\"type\":\"KEEP\"}}");
         assertData(base + ids[0] + "/report", report("\"sessionId\":#1,\"petId\":#PET,\"grade\":\"STABLE\",\"anxietyIndex\":0,\"learning\":true",
-            bars("0.0", "null"), "[{\"zone\":\"러그\",\"seconds\":600}]",
-            "{\"previousSessionId\":null,\"anxietyIndexDelta\":null,\"changes\":[]}",
+            bars("0.0", "null"), "[{\"zone\":\"러그\",\"seconds\":600}]", "0",
+            "{\"previousSessionId\":null,\"anxietyIndexDelta\":null,\"changes\":[],\"previous\":null}",
             "{\"type\":\"KEEP\",\"text\":\"같은 길이로 한 번 더 해 보세요.\"}"));
 
         assertData(base + ids[3] + "/summary", "{\"sessionId\":#4,\"petId\":#PET,\"grade\":\"STABLE\",\"learning\":false,\"metrics\":" + ZERO_METRICS
             + ",\"anxietyIndex\":20,\"suggestion\":{\"type\":\"EXTEND\"}}");
         assertData(base + ids[3] + "/report", report("\"sessionId\":#4,\"petId\":#PET,\"grade\":\"STABLE\",\"anxietyIndex\":20,\"learning\":false",
-            bars("0.0", "0.0"), "[{\"zone\":\"러그\",\"seconds\":200},{\"zone\":\"소파\",\"seconds\":400}]",
+            bars("0.0", "0.0"), "[{\"zone\":\"러그\",\"seconds\":200},{\"zone\":\"소파\",\"seconds\":400}]", "0",
             "{\"previousSessionId\":#3,\"anxietyIndexDelta\":20,\"changes\":["
-                + "{\"zone\":\"러그\",\"note\":\"체류 시간 감소\"},{\"zone\":\"소파\",\"note\":\"체류 시간 증가\"}]}",
+                + "{\"zone\":\"러그\",\"note\":\"체류 시간 감소\"},{\"zone\":\"소파\",\"note\":\"체류 시간 증가\"}],\"previous\":{\"sessionId\":#3,\"startedAt\":\"2026-03-04T12:00:00\",\"grade\":\"STABLE\",\"anxietyIndex\":0,\"durationSec\":600,\"calmAfterSec\":0,\"anxietyOnsetSec\":null}}",
             extend(4)));
 
         assertData(base + ids[4] + "/summary", "{\"sessionId\":#5,\"petId\":#PET,\"grade\":\"UNKNOWN\",\"learning\":false,\"metrics\":"
             + "{\"calmAfterSec\":null,\"anxietyOnsetSec\":null,\"doorZoneRatio\":0.0,\"pacingScore\":0.0},"
             + "\"anxietyIndex\":null,\"suggestion\":{\"type\":\"NONE\"}}");
         assertData(base + ids[4] + "/report", report("\"sessionId\":#5,\"petId\":#PET,\"grade\":\"UNKNOWN\",\"anxietyIndex\":null,\"learning\":false",
-            bars("1.0", "null").replace("\"onsetEarliness\",\"value\":1.0", "\"onsetEarliness\",\"value\":0.0"), "[]",
-            "{\"previousSessionId\":#4,\"anxietyIndexDelta\":null,\"changes\":[]}",
+            bars("1.0", "null").replace("\"onsetEarliness\",\"value\":1.0", "\"onsetEarliness\",\"value\":0.0"), "[]", "null",
+            "{\"previousSessionId\":#4,\"anxietyIndexDelta\":null,\"changes\":[],\"previous\":{\"sessionId\":#4,\"startedAt\":\"2026-03-10T10:00:00\",\"grade\":\"STABLE\",\"anxietyIndex\":20,\"durationSec\":600,\"calmAfterSec\":0,\"anxietyOnsetSec\":null}}",
             "{\"type\":\"NONE\",\"text\":\"행동이 충분히 인식되지 않아 제안을 드리기 어려워요. 영상의 각도와 밝기를 확인해 주세요.\"}"));
     }
 
@@ -204,10 +204,11 @@ class ReportContractTest {
         assertFields(docs, "SummaryMetrics", "calmAfterSec,anxietyOnsetSec,doorZoneRatio,pacingScore");
         assertFields(docs, "SuggestionType", "type");
         assertFields(docs, "SessionReport", "sessionId,petId,grade,anxietyIndex,learning,charts,comparison,recommendations,disclaimer");
-        assertFields(docs, "ReportCharts", "metrics,zoneStay");
+        assertFields(docs, "ReportCharts", "metrics,zoneStay,otherSec");
         assertFields(docs, "MetricBar", "name,value,baseline");
         assertFields(docs, "ZoneStay", "zone,seconds");
-        assertFields(docs, "Comparison", "previousSessionId,anxietyIndexDelta,changes");
+        assertFields(docs, "Comparison", "previousSessionId,anxietyIndexDelta,changes,previous");
+        assertFields(docs, "PreviousSession", "sessionId,startedAt,grade,anxietyIndex,durationSec,calmAfterSec,anxietyOnsetSec");
         assertFields(docs, "ZoneChange", "zone,note");
         assertFields(docs, "Recommendation", "type,plannedMinutes,text");
         assertFields(docs, "Progress", "points");

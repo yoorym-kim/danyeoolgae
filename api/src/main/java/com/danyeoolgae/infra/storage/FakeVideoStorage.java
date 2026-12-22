@@ -36,4 +36,10 @@ public class FakeVideoStorage implements VideoStorage {
 
     @Override
     public void abort(String objectKey, String uploadId) {}
+
+    @Override
+    public void put(String objectKey, String contentType, byte[] bytes) {}
+
+    @Override
+    public void delete(String objectKey) {}
 }

@@ -20,4 +20,15 @@ public interface VideoStorage {
 
     /** 진행 중인 업로드를 중단하고 올라간 파트를 정리한다. */
     void abort(String objectKey, String uploadId);
+
+    /** 작은 파일(반려동물 사진)을 서버가 직접 저장한다. */
+    void put(String objectKey, String contentType, byte[] bytes);
+
+    void delete(String objectKey);
+
+    /** 워커가 준 키로 읽기 주소를 만든다. 그 세션의 접두사 밖이면 서명하지 않고 null. */
+    default String presignSessionFile(Long sessionId, String key, int ttlSeconds) {
+        if (key == null || !key.startsWith("sessions/" + sessionId + "/") || key.contains("..")) return null;
+        return presignGet(key, ttlSeconds);
+    }
 }

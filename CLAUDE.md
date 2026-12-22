@@ -1,13 +1,13 @@
 # 다녀올개! — Claude 작업 규칙
 
-외출한 시간을 읽어 주는 반려견 케어 기록 서비스. 
+외출 중 집에서 찍은 영상을 올리면 AI가 반려견의 행동을 분석해 외출마다 불안지수 리포트를 만드는 웹앱.
 
 ## 구조
 - `api/` Spring Boot 3 (Java, JPA, Spring Batch), `worker/` Python (Ultralytics YOLO), `infra/` Docker Compose·배포 설정. 프론트엔드는 별도 레포 `danyeoolgae-front`. `api/`는 유형별 패키지(controller/service/repository/entity/config/global/infra).
 
 ## 실행
 - API(내 PC, AWS 없이): `api/`에서 `./gradlew bootRun --args='--spring.profiles.active=local'`(Windows는 `.\gradlew.bat`). 메모리 DB라 끄면 데이터가 사라진다.
-- 시연 데이터: API를 띄운 뒤 레포 루트에서 `node infra/local-demo.mjs`.
+- 시연 데이터: API를 띄운 뒤 레포 루트에서 `node infra/local-demo.mjs`. 리포트에서 영상 재생까지 보려면 `node infra/local-demo.mjs 영상.mp4`(30분 안팎).
 - 테스트: `api/`에서 `./gradlew test`, `worker/`에서 `python -m pytest -q`.
 - 화면은 프론트 레포에서 `npm run dev`.
 

@@ -46,12 +46,19 @@ public final class MetricsCalculator {
         return primaryTrack(result.path("events")) != null;
     }
 
-    public static Features compute(JsonNode result, int durationSec) {
-        JsonNode events = result.path("events");
+    /** 분석할 개체의 이벤트를 시작 시각 순으로. */
+    static List<JsonNode> eventsOfPrimary(JsonNode events) {
         Integer track = primaryTrack(events);
         List<JsonNode> mine = new ArrayList<>();
         for (JsonNode e : events) if (track != null && e.path("trackId").asInt() == track) mine.add(e);
         mine.sort(Comparator.comparingInt(e -> e.path("startSec").asInt()));
+        return mine;
+    }
+
+    public static Features compute(JsonNode result, int durationSec) {
+        JsonNode events = result.path("events");
+        Integer track = primaryTrack(events);
+        List<JsonNode> mine = eventsOfPrimary(events);
 
         Integer calmAfter = firstCalm(mine);
         Integer onset = firstOnset(mine);
@@ -77,7 +84,7 @@ public final class MetricsCalculator {
     }
 
     /** 눕기·앉기가 CALM_MIN_SEC 이상 이어지기 시작한 시각(초). 끊김이 1초 이하면 이어진 것으로 본다. */
-    private static Integer firstCalm(List<JsonNode> events) {
+    static Integer firstCalm(List<JsonNode> events) {
         Integer start = null;
         int end = 0;
         for (JsonNode e : events) {
@@ -99,16 +106,15 @@ public final class MetricsCalculator {
 
     /** 서성임, 이상행동, 문 구역에서의 안정 없는 장시간 체류 중 가장 이른 시각(초). */
     private static Integer firstOnset(List<JsonNode> events) {
-        Integer best = null;
-        for (JsonNode e : events) {
-            String type = e.path("type").asText();
-            String label = e.path("label").asText();
-            int s = e.path("startSec").asInt(), f = e.path("endSec").asInt();
-            boolean onset = "ABNORMAL".equals(type)
-                || ("STATE".equals(type) && "PACING".equals(label))
-                || ("STATE".equals(type) && !CALM.contains(label) && isDoorZone(e.path("zone").asText(null)) && f - s >= DOOR_STAY_MIN_SEC);
-            if (onset && (best == null || s < best)) best = s;
-        }
-        return best;
+        return events.stream().filter(MetricsCalculator::isOnset).map(e -> e.path("startSec").asInt()).findFirst().orElse(null);
+    }
+
+    static boolean isOnset(JsonNode e) {
+        String type = e.path("type").asText();
+        String label = e.path("label").asText();
+        return "ABNORMAL".equals(type)
+            || ("STATE".equals(type) && "PACING".equals(label))
+            || ("STATE".equals(type) && !CALM.contains(label) && isDoorZone(e.path("zone").asText(null))
+                && e.path("endSec").asInt() - e.path("startSec").asInt() >= DOOR_STAY_MIN_SEC);
     }
 }
