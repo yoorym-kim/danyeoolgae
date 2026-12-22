@@ -37,10 +37,18 @@ public class MetricsService {
         this.om = om;
     }
 
-    /** 분석 결과를 받은 트랜잭션 안에서 호출한다. 이미 계산된 세션이면 건너뛴다. */
+    /**
+     * 분석 결과를 받은 트랜잭션 안에서 호출한다. 여러 마리 세션은 누구 기록인지 알 수 없으므로
+     * 계산하지 않고, 보호자가 지정하면 {@link #compute}로 아이별로 계산한다.
+     */
     public void computeAndStore(Session session, JsonNode result, int durationSec) {
-        if (repo.findBySessionId(session.getId()).isPresent()) return;
-        Long petId = sessionPets.findBySessionIdIn(List.of(session.getId())).get(0).getPetId();
+        var pets = sessionPets.findBySessionIdIn(List.of(session.getId()));
+        if (pets.size() == 1) compute(session, pets.get(0).getPetId(), result, durationSec);
+    }
+
+    /** 한 아이의 결과(트랙 하나로 합친 것)로 지표를 저장한다. 이미 있으면 건너뛴다. */
+    public void compute(Session session, Long petId, JsonNode result, int durationSec) {
+        if (repo.existsBySessionIdAndPetId(session.getId(), petId)) return;
         Features f = MetricsCalculator.compute(result, durationSec);
         String zoneJson = json(f.zoneStaySec());
         if (!MetricsCalculator.hasData(result)) {

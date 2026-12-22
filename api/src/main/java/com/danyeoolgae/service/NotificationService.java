@@ -35,8 +35,9 @@ public class NotificationService {
         fanOut(householdId, ok ? "ANALYSIS_DONE" : "ANALYSIS_FAILED", sessionId, petId, null, null);
     }
 
-    /** 기준선 이탈 알림. 쿨다운 안에 같은 반려동물에게 이미 보냈다면 보내지 않는다. */
+    /** 기준선 이탈 알림. 같은 세션·반려동물은 한 번만, 쿨다운 안에 같은 반려동물에게 이미 보냈어도 보내지 않는다. */
     public boolean baselineDeviation(Long householdId, Long sessionId, Long petId, String metric, double z) {
+        if (sessionId != null && repo.existsBySessionIdAndPetIdAndType(sessionId, petId, "BASELINE_DEVIATION")) return false;
         if (repo.existsByHouseholdIdAndPetIdAndTypeAndCreatedAtAfter(householdId, petId, "BASELINE_DEVIATION",
             now().minus(DEVIATION_COOLDOWN))) {
             return false;

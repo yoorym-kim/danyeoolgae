@@ -2,6 +2,8 @@ package com.danyeoolgae.controller;
 
 import com.danyeoolgae.entity.SessionMetrics;
 import com.danyeoolgae.repository.SessionMetricsRepository;
+import com.danyeoolgae.entity.SessionPet;
+import com.danyeoolgae.repository.SessionPetRepository;
 import com.danyeoolgae.service.MetricsService;
 
 import com.danyeoolgae.global.exception.ApiException;
@@ -16,6 +18,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -23,6 +26,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** R001 세션 요약, R009 세션 리포트. */
@@ -34,13 +38,15 @@ public class ReportController {
     static final int INCREASE_MINUTES = 5;
 
     private final SessionRepository sessions;
+    private final SessionPetRepository sessionPets;
     private final SessionMetricsRepository metrics;
     private final MetricsService metricsService;
     private final CurrentHousehold household;
     private final ObjectMapper om;
 
     public ReportController(SessionRepository sessions, SessionMetricsRepository metrics, MetricsService metricsService,
-                            CurrentHousehold household, ObjectMapper om) {
+                            CurrentHousehold household, ObjectMapper om, SessionPetRepository sessionPets) {
+        this.sessionPets = sessionPets;
         this.sessions = sessions;
         this.metrics = metrics;
         this.metricsService = metricsService;
@@ -48,12 +54,12 @@ public class ReportController {
         this.om = om;
     }
 
-    public record SessionSummary(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learning,
+    public record SessionSummary(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learning,
                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SummaryMetrics metrics, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndex, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SuggestionType suggestion) {}
     public record SummaryMetrics(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer calmAfterSec, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyOnsetSec,
                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Double doorZoneRatio, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Double pacingScore) {}
     public record SuggestionType(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"KEEP", "EXTEND", "STEP_BACK", "NONE"}) String type) {}
-    public record SessionReport(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndex, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learning,
+    public record SessionReport(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndex, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learning,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReportCharts charts, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Comparison comparison, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Recommendation> recommendations,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer) {}
     public record ReportCharts(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<MetricBar> metrics, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ZoneStay> zoneStay) {}
@@ -67,16 +73,18 @@ public class ReportController {
                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String text) {}
 
     @GetMapping("/summary")
-    public ApiResponse<SessionSummary> summary(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
-        SessionMetrics m = load(userId, id).metrics;
+    public ApiResponse<SessionSummary> summary(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+                                               @RequestParam(required = false) Long petId) {
+        SessionMetrics m = load(userId, id, petId).metrics;
         SummaryMetrics met = new SummaryMetrics(m.getCalmAfterSec(), m.getAnxietyOnsetSec(), m.getDoorZoneRatio(), m.getPacingScore());
-        return ApiResponse.ok(new SessionSummary(id, m.getGrade(), m.isLearning(), met, m.getAnxietyIndex(),
+        return ApiResponse.ok(new SessionSummary(id, m.getPetId(), m.getGrade(), m.isLearning(), met, m.getAnxietyIndex(),
             new SuggestionType(suggestion(m, streak(m), null).type())));
     }
 
     @GetMapping("/report")
-    public ApiResponse<SessionReport> report(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
-        Loaded l = load(userId, id);
+    public ApiResponse<SessionReport> report(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+                                             @RequestParam(required = false) Long petId) {
+        Loaded l = load(userId, id, petId);
         SessionMetrics m = l.metrics;
         List<SessionMetrics> prev = metrics.findByPetIdAndSessionIdLessThanAndAnxietyIndexNotNullOrderBySessionIdDesc(m.getPetId(), id);
 
@@ -84,7 +92,7 @@ public class ReportController {
         List<ZoneStay> zoneStay = new ArrayList<>();
         stay.forEach((zone, sec) -> zoneStay.add(new ZoneStay(zone, sec)));
 
-        return ApiResponse.ok(new SessionReport(id, m.getGrade(), m.getAnxietyIndex(), m.isLearning(),
+        return ApiResponse.ok(new SessionReport(id, m.getPetId(), m.getGrade(), m.getAnxietyIndex(), m.isLearning(),
             new ReportCharts(metricBars(m), zoneStay), comparison(m, stay, prev.isEmpty() ? null : prev.get(0)),
             List.of(suggestion(m, streak(m), l.session)), DISCLAIMER));
     }
@@ -153,14 +161,23 @@ public class ReportController {
 
     private record Loaded(Session session, SessionMetrics metrics) {}
 
-    private Loaded load(Long userId, Long id) {
+    /** petId가 없으면 지표가 있는 아이 중 petId가 가장 작은 아이. */
+    private Loaded load(Long userId, Long id, Long petId) {
         Session s = sessions.findByIdAndHouseholdId(id, household.idOf(userId))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
         if (s.getStatus() != SessionStatus.ANALYZED) {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_SESSION_STATE", "분석이 끝난 세션만 볼 수 있습니다.");
         }
-        SessionMetrics m = metrics.findBySessionId(id)
-            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "지표를 찾을 수 없습니다."));
+        List<Long> pets = sessionPets.findBySessionIdIn(List.of(id)).stream().map(SessionPet::getPetId).toList();
+        if (petId != null && !pets.contains(petId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "이 세션의 반려동물이 아닙니다.");
+        }
+        SessionMetrics m = metrics.findBySessionId(id).stream()
+            .filter(x -> petId == null || x.getPetId().equals(petId))
+            .min(Comparator.comparing(SessionMetrics::getPetId))
+            .orElseThrow(() -> pets.size() > 1
+                ? new ApiException(HttpStatus.CONFLICT, "PETS_NOT_ASSIGNED", "어느 아이인지 먼저 지정해 주세요.")
+                : new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "지표를 찾을 수 없습니다."));
         return new Loaded(s, m);
     }
 }

@@ -13,6 +13,8 @@ import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -44,6 +46,13 @@ public class S3VideoStorage implements VideoStorage {
             .bucket(bucket).key(objectKey).uploadId(uploadId).partNumber(partNumber).build();
         return presigner.presignUploadPart(UploadPartPresignRequest.builder()
             .signatureDuration(Duration.ofSeconds(ttlSeconds)).uploadPartRequest(req).build()).url().toString();
+    }
+
+    @Override
+    public String presignGet(String objectKey, int ttlSeconds) {
+        GetObjectRequest req = GetObjectRequest.builder().bucket(bucket).key(objectKey).build();
+        return presigner.presignGetObject(GetObjectPresignRequest.builder()
+            .signatureDuration(Duration.ofSeconds(ttlSeconds)).getObjectRequest(req).build()).url().toString();
     }
 
     @Override

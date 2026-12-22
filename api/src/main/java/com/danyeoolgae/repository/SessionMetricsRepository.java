@@ -6,14 +6,20 @@ import com.danyeoolgae.entity.SessionMetrics;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.time.LocalDateTime;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface SessionMetricsRepository extends JpaRepository<SessionMetrics, Long> {
-    Optional<SessionMetrics> findBySessionId(Long sessionId);
+    List<SessionMetrics> findBySessionId(Long sessionId);
+
+    boolean existsBySessionIdAndPetId(Long sessionId, Long petId);
+
+    @Modifying
+    @Query("delete from SessionMetrics m where m.sessionId = :sessionId")
+    void deleteBySessionId(@Param("sessionId") Long sessionId);
 
     List<SessionMetrics> findBySessionIdIn(Collection<Long> sessionIds);
 

@@ -90,7 +90,7 @@ public class WorkerInternalController {
             return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus(), "duplicate", true));
         }
         if (s.getStatus() != SessionStatus.ANALYZING) throw invalidState();
-        results.save(new AnalysisResult(s.getId(), r.idempotencyKey(), r.modelVersion(), payloadOf(r)));
+        results.save(new AnalysisResult(s.getId(), r.idempotencyKey(), r.modelVersion(), payloadOf(r), r.durationSec()));
         s.moveTo(SessionStatus.ANALYZED);
         s.finishAnalysis(r.modelVersion());
         metrics.computeAndStore(s, om.valueToTree(Map.of(

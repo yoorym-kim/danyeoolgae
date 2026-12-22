@@ -126,25 +126,25 @@ class ReportContractTest {
         seed("rc1@example.com");
         String base = "/api/v1/sessions/";
 
-        assertData(base + ids[0] + "/summary", "{\"sessionId\":#1,\"grade\":\"STABLE\",\"learning\":true,\"metrics\":" + ZERO_METRICS
+        assertData(base + ids[0] + "/summary", "{\"sessionId\":#1,\"petId\":#PET,\"grade\":\"STABLE\",\"learning\":true,\"metrics\":" + ZERO_METRICS
             + ",\"anxietyIndex\":0,\"suggestion\":{\"type\":\"KEEP\"}}");
-        assertData(base + ids[0] + "/report", report("\"sessionId\":#1,\"grade\":\"STABLE\",\"anxietyIndex\":0,\"learning\":true",
+        assertData(base + ids[0] + "/report", report("\"sessionId\":#1,\"petId\":#PET,\"grade\":\"STABLE\",\"anxietyIndex\":0,\"learning\":true",
             bars("0.0", "null"), "[{\"zone\":\"러그\",\"seconds\":600}]",
             "{\"previousSessionId\":null,\"anxietyIndexDelta\":null,\"changes\":[]}",
             "{\"type\":\"KEEP\",\"text\":\"같은 길이로 한 번 더 해 보세요.\"}"));
 
-        assertData(base + ids[3] + "/summary", "{\"sessionId\":#4,\"grade\":\"STABLE\",\"learning\":false,\"metrics\":" + ZERO_METRICS
+        assertData(base + ids[3] + "/summary", "{\"sessionId\":#4,\"petId\":#PET,\"grade\":\"STABLE\",\"learning\":false,\"metrics\":" + ZERO_METRICS
             + ",\"anxietyIndex\":20,\"suggestion\":{\"type\":\"EXTEND\"}}");
-        assertData(base + ids[3] + "/report", report("\"sessionId\":#4,\"grade\":\"STABLE\",\"anxietyIndex\":20,\"learning\":false",
+        assertData(base + ids[3] + "/report", report("\"sessionId\":#4,\"petId\":#PET,\"grade\":\"STABLE\",\"anxietyIndex\":20,\"learning\":false",
             bars("0.0", "0.0"), "[{\"zone\":\"러그\",\"seconds\":200},{\"zone\":\"소파\",\"seconds\":400}]",
             "{\"previousSessionId\":#3,\"anxietyIndexDelta\":20,\"changes\":["
                 + "{\"zone\":\"러그\",\"note\":\"체류 시간 감소\"},{\"zone\":\"소파\",\"note\":\"체류 시간 증가\"}]}",
             extend(4)));
 
-        assertData(base + ids[4] + "/summary", "{\"sessionId\":#5,\"grade\":\"UNKNOWN\",\"learning\":false,\"metrics\":"
+        assertData(base + ids[4] + "/summary", "{\"sessionId\":#5,\"petId\":#PET,\"grade\":\"UNKNOWN\",\"learning\":false,\"metrics\":"
             + "{\"calmAfterSec\":null,\"anxietyOnsetSec\":null,\"doorZoneRatio\":0.0,\"pacingScore\":0.0},"
             + "\"anxietyIndex\":null,\"suggestion\":{\"type\":\"NONE\"}}");
-        assertData(base + ids[4] + "/report", report("\"sessionId\":#5,\"grade\":\"UNKNOWN\",\"anxietyIndex\":null,\"learning\":false",
+        assertData(base + ids[4] + "/report", report("\"sessionId\":#5,\"petId\":#PET,\"grade\":\"UNKNOWN\",\"anxietyIndex\":null,\"learning\":false",
             bars("1.0", "null").replace("\"onsetEarliness\",\"value\":1.0", "\"onsetEarliness\",\"value\":0.0"), "[]",
             "{\"previousSessionId\":#4,\"anxietyIndexDelta\":null,\"changes\":[]}",
             "{\"type\":\"NONE\",\"text\":\"행동이 충분히 인식되지 않아 제안을 드리기 어려워요. 영상의 각도와 밝기를 확인해 주세요.\"}"));
@@ -186,7 +186,8 @@ class ReportContractTest {
 
     private static String item(int n, String status, String grade, String day) {
         return "{\"sessionId\":#" + n + ",\"petIds\":[#PET],\"status\":\"" + status + "\",\"grade\":" + grade
-            + ",\"startedAt\":\"2026-03-" + day + "T10:00:00\"}";
+            + ",\"startedAt\":\"2026-03-" + day + "T10:00:00\",\"needsAssignment\":false,\"petGrades\":"
+            + (grade.equals("null") ? "[]" : "[{\"petId\":#PET,\"grade\":" + grade + "}]") + "}";
     }
 
     @Test
@@ -199,10 +200,10 @@ class ReportContractTest {
     @Test
     void R009_R006_S006_openApiExposesFieldsNullableAndEnums() throws Exception {
         JsonNode docs = send(get("/api/v1/docs"), null);
-        assertFields(docs, "SessionSummary", "sessionId,grade,learning,metrics,anxietyIndex,suggestion");
+        assertFields(docs, "SessionSummary", "sessionId,petId,grade,learning,metrics,anxietyIndex,suggestion");
         assertFields(docs, "SummaryMetrics", "calmAfterSec,anxietyOnsetSec,doorZoneRatio,pacingScore");
         assertFields(docs, "SuggestionType", "type");
-        assertFields(docs, "SessionReport", "sessionId,grade,anxietyIndex,learning,charts,comparison,recommendations,disclaimer");
+        assertFields(docs, "SessionReport", "sessionId,petId,grade,anxietyIndex,learning,charts,comparison,recommendations,disclaimer");
         assertFields(docs, "ReportCharts", "metrics,zoneStay");
         assertFields(docs, "MetricBar", "name,value,baseline");
         assertFields(docs, "ZoneStay", "zone,seconds");
@@ -212,7 +213,7 @@ class ReportContractTest {
         assertFields(docs, "Progress", "points");
         assertFields(docs, "ProgressPoint", "weekStart,date,sessions,avgAnxietyOnsetSec,avgAnxietyIndex,stableRatio");
         assertFields(docs, "PageDto", "items,page,totalElements");
-        assertFields(docs, "Item", "sessionId,petIds,status,grade,startedAt");
+        assertFields(docs, "Item", "sessionId,petIds,status,grade,startedAt,needsAssignment,petGrades");
 
         JsonNode schemas = docs.at("/components/schemas");
         assertEquals(om.readTree("[\"STABLE\",\"MILD\",\"ANXIOUS\",\"UNKNOWN\"]"), schemas.at("/Item/properties/grade/enum"));

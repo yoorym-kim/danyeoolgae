@@ -21,6 +21,11 @@ public class FakeVideoStorage implements VideoStorage {
     }
 
     @Override
+    public String presignGet(String objectKey, int ttlSeconds) {
+        return "fake://" + objectKey;
+    }
+
+    @Override
     public void complete(String objectKey, String uploadId, List<Part> parts) {
         for (Part p : parts) {
             if (!etagOf(uploadId, p.partNumber()).equals(p.etag())) {
