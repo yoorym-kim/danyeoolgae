@@ -9,6 +9,9 @@ import com.danyeoolgae.repository.SessionRepository;
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
+import com.danyeoolgae.service.SessionEventService;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.danyeoolgae.repository.PetRepository;
 import com.danyeoolgae.repository.SceneRepository;
 import jakarta.validation.Valid;
@@ -36,14 +39,16 @@ public class SessionController {
     private final SceneRepository scenes;
     private final PetRepository pets;
     private final CurrentHousehold household;
+    private final SessionEventService eventService;
 
     public SessionController(SessionRepository sessions, SessionPetRepository sessionPets, SceneRepository scenes,
-                             PetRepository pets, CurrentHousehold household) {
+                             PetRepository pets, CurrentHousehold household, SessionEventService eventService) {
         this.sessions = sessions;
         this.sessionPets = sessionPets;
         this.scenes = scenes;
         this.pets = pets;
         this.household = household;
+        this.eventService = eventService;
     }
 
     public record CreateSession(@NotNull Long sceneId, @NotEmpty List<Long> petIds, @NotBlank String mode,
@@ -82,6 +87,22 @@ public class SessionController {
         m.put("mode", s.getMode());
         m.put("modelVersion", s.getModelVersion());
         return ApiResponse.ok(m);
+    }
+
+    @GetMapping("/{id}/events")
+    public ApiResponse<List<SessionEventService.Event>> events(
+            @AuthenticationPrincipal Long userId, @PathVariable Long id,
+            @Parameter(schema = @Schema(allowableValues = {"STATE", "ABNORMAL"}))
+            @RequestParam(required = false) String type) {
+        Session s = sessions.findByIdAndHouseholdId(id, household.idOf(userId))
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
+        if (type != null && !"STATE".equals(type) && !"ABNORMAL".equals(type)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "type은 STATE 또는 ABNORMAL이어야 합니다.");
+        }
+        if (s.getStatus() != SessionStatus.ANALYZED) {
+            throw new ApiException(HttpStatus.CONFLICT, "INVALID_SESSION_STATE", "분석이 끝난 세션만 볼 수 있습니다.");
+        }
+        return ApiResponse.ok(eventService.timeline(id, type));
     }
 
     @GetMapping
