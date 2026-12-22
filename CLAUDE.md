@@ -14,8 +14,8 @@
 - 영상·모델 가중치·AI Hub 데이터는 레포에 올리지 않는다(AI Hub 데이터는 학습용 한정).
 
 ## 커밋 작성자
-- 커밋 작성자는 레포 주인(`yoorym-kim`)뿐이다. `git config user.email`은 `twilight99me@gmail.com`(noreply 주소는 쓰지 않는다).
-- 커밋 메시지와 PR 본문에 `Co-Authored-By`, 세션 링크, AI 도구·모델 표기를 넣지 않는다(공동 기여자로 표시됨).
+- 커밋 작성자는 레포 주인(`yoorym-kim`)이다. `git config user.email`은 `twilight99me@gmail.com`(noreply 주소는 쓰지 않는다).
+- Claude가 쓴 커밋에는 메시지 끝에 `Co-Authored-By: Claude <noreply@anthropic.com>` 한 줄만 붙인다(Contributors에 yoorym-kim과 Claude만 표시). 모델 이름·버전, 세션 링크(`Claude-Session`), 다른 공동 작성자는 넣지 않는다.
 
 ## 개발 방식
 - MVP(우선순위 '상')의 핵심 흐름(업로드 → 큐 → 워커 → 지표 → 불안지수 → 리포트)을 먼저 끝낸다.
