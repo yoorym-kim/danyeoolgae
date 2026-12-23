@@ -17,11 +17,11 @@ spec.loader.exec_module(bt)
 COLORS = {"걷기·뛰기": (220, 40, 40), "눕기": (40, 220, 40), "기타": (40, 40, 220)}
 
 
-def fake_strips(root):
+def fake_strips(root, colors=COLORS):
     """분류마다 색이 다른 띠 이미지. 클립마다 구간 2개."""
     rows = []
     for split, n in (("train", 4), ("val", 2), ("test", 2)):
-        for cls, color in COLORS.items():
+        for cls, color in colors.items():
             for i in range(n):
                 for start in (0, 2100):
                     rel = f"{split}/{cls}_{i}_{start}.jpg"
@@ -87,3 +87,27 @@ def test_V003_조기_종료(tmp_path):
     fake_strips(tmp_path / "strips")
     state = bt.main(train_args(tmp_path / "strips", tmp_path / "c", "--epochs", "10", "--patience", "1"))
     assert state["epoch"] < 10 and state["bad_epochs"] == 1
+
+
+def test_V003_고양이_분류로_학습하고_평가는_체크포인트의_종을_따른다(tmp_path):
+    fake_strips(tmp_path / "strips", {"그루밍": (220, 40, 40), "눕기": (40, 220, 40)})
+    with pytest.raises(SystemExit):  # 종을 빠뜨리면 개 분류로 학습하지 않고 멈춘다
+        bt.main(train_args(tmp_path / "strips", tmp_path / "x"))
+    bt.main(train_args(tmp_path / "strips", tmp_path / "cat", "--species", "CAT", "--epochs", "1"))
+    with pytest.raises(SystemExit):
+        bt.main(train_args(tmp_path / "strips", tmp_path / "x", "--resume", str(tmp_path / "cat" / "epoch_01.pt")))
+    result = bt.main(["eval", str(tmp_path / "strips"), str(tmp_path / "cat" / "best.pt"), "--split", "val",
+                      "--out", str(tmp_path / "val.json"), "--workers", "0"])
+    assert result["species"] == "CAT"
+    assert list(result["window"]["per_class"]) == bt.ORDER["CAT"] and len(result["window"]["confusion"]) == 5
+
+
+def test_V003_종이_적히지_않은_예전_개_가중치도_평가한다(tmp_path):
+    fake_strips(tmp_path / "strips")
+    bt.main(train_args(tmp_path / "strips", tmp_path / "dog", "--epochs", "1"))
+    ck = torch.load(tmp_path / "dog" / "best.pt", weights_only=False)
+    del ck["config"]["species"]
+    torch.save(ck, tmp_path / "old.pt")
+    result = bt.main(["eval", str(tmp_path / "strips"), str(tmp_path / "old.pt"), "--split", "val",
+                      "--out", str(tmp_path / "val.json"), "--workers", "0"])
+    assert result["species"] == "DOG" and len(result["window"]["confusion"]) == 6

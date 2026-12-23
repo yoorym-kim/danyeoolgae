@@ -1,11 +1,12 @@
-"""행동 6분류 1차 학습·평가 (V003, 이슈 #12 #13).
+"""행동 분류 학습·평가 (V003, 이슈 #12 #13 #26).
 
 모델: ImageNet 사전학습 ResNet18로 프레임 8장의 특징(512)을 뽑고,
-1D 합성곱 한 층(커널 3)으로 시간축을 본 뒤 평균해 6개 분류를 낸다.
+1D 합성곱 한 층(커널 3)으로 시간축을 본 뒤 평균해 종별 분류(behavior_classes.py)를 낸다.
 입력은 behavior_prep.py가 만든 띠 이미지(1792x224)와 index.csv다.
 
-  학습: python behavior_train.py train <띠 폴더> <결과 폴더> [--resume <체크포인트>]
+  학습: python behavior_train.py train <띠 폴더> <결과 폴더> [--species CAT] [--resume <체크포인트>]
   평가: python behavior_train.py eval <띠 폴더> <체크포인트> --split val|test --out <결과.json>
+        종은 체크포인트에 적힌 값을 쓴다(적혀 있지 않으면 DOG).
 
 - 좌우 반전은 구간의 8장에 똑같이 적용한다. 건수 차이는 클래스 가중치로 보정한다. 시드는 고정한다.
 - 모델 선택과 조기 종료는 val 구간 macro F1로만 한다. test는 eval로 마지막에 한 번만 쓴다.
@@ -24,7 +25,9 @@ import torch.nn as nn
 import torchvision
 from PIL import Image
 
-CLASSES = ["걷기·뛰기", "눕기", "앉기", "돌기", "긁기", "기타"]
+from behavior_classes import ORDER, add_species
+
+CLASSES = ORDER["DOG"]
 FRAMES, SIZE = 8, 224
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
 STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
@@ -38,9 +41,12 @@ def seed_all(seed):
     torch.cuda.manual_seed_all(seed)
 
 
-def read_index(strip_dir, split, limit=None):
+def read_index(strip_dir, split, limit=None, classes=CLASSES):
     with open(os.path.join(strip_dir, "index.csv"), encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["split"] == split]
+    unknown = {r["class"] for r in rows} - set(classes)
+    if unknown:
+        raise SystemExit(f"목록에 이 종의 분류가 아닌 것이 있습니다: {sorted(unknown)}. --species를 확인하세요.")
     if limit:
         clips = sorted({(r["folder"], r["clip"]) for r in rows})
         keep = set(random.Random(SEED).sample(clips, min(limit, len(clips))))
@@ -49,8 +55,8 @@ def read_index(strip_dir, split, limit=None):
 
 
 class Strips(torch.utils.data.Dataset):
-    def __init__(self, strip_dir, rows, flip=False):
-        self.dir, self.rows, self.flip = strip_dir, rows, flip
+    def __init__(self, strip_dir, rows, flip=False, classes=CLASSES):
+        self.dir, self.rows, self.flip, self.classes = strip_dir, rows, flip, classes
 
     def __len__(self):
         return len(self.rows)
@@ -62,17 +68,17 @@ class Strips(torch.utils.data.Dataset):
         if self.flip and random.random() < 0.5:
             x = x.flip(-1)  # 8장 모두 같은 방향으로 뒤집는다
         x = (x.float() / 255 - MEAN) / STD
-        return x, CLASSES.index(row["class"])
+        return x, self.classes.index(row["class"])
 
 
 class Model(nn.Module):
-    def __init__(self, pretrained=True):
+    def __init__(self, pretrained=True, classes=CLASSES):
         super().__init__()
         weights = torchvision.models.ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
         self.backbone = torchvision.models.resnet18(weights=weights)
         self.backbone.fc = nn.Identity()
         self.temporal = nn.Sequential(nn.Conv1d(512, 256, 3, padding=1), nn.ReLU(), nn.Dropout(0.3))
-        self.head = nn.Linear(256, len(CLASSES))
+        self.head = nn.Linear(256, len(classes))
 
     def forward(self, x):  # x: (B, 8, 3, 224, 224)
         b, t = x.shape[:2]
@@ -80,13 +86,14 @@ class Model(nn.Module):
         return self.head(self.temporal(f).mean(-1))
 
 
-def class_weights(rows):
+def class_weights(rows, classes=CLASSES):
     counts = Counter(r["class"] for r in rows)
-    n, k = len(rows), len(CLASSES)
-    return torch.tensor([n / (k * counts[c]) if counts[c] else 0.0 for c in CLASSES])
+    n, k = len(rows), len(classes)
+    return torch.tensor([n / (k * counts[c]) if counts[c] else 0.0 for c in classes])
 
 
-def metrics(y_true, y_pred, k=len(CLASSES)):
+def metrics(y_true, y_pred, classes=CLASSES):
+    k = len(classes)
     cm = [[0] * k for _ in range(k)]
     for t, p in zip(y_true, y_pred):
         cm[t][p] += 1
@@ -98,7 +105,7 @@ def metrics(y_true, y_pred, k=len(CLASSES)):
         prec = tp / pred if pred else 0.0
         rec = tp / true if true else 0.0
         f1 = 2 * prec * rec / (prec + rec) if prec + rec else 0.0
-        per[CLASSES[c]] = {"precision": prec, "recall": rec, "f1": f1, "support": true}
+        per[classes[c]] = {"precision": prec, "recall": rec, "f1": f1, "support": true}
     present = [v["f1"] for v in per.values() if v["support"]]
     return {"macro_f1": sum(present) / len(present) if present else 0.0,
             "accuracy": sum(cm[c][c] for c in range(k)) / max(len(y_true), 1),
@@ -131,9 +138,9 @@ def predict(model, dl, device):
     return torch.cat(probs), torch.cat(labels)
 
 
-def evaluate(probs, labels, rows, majority):
+def evaluate(probs, labels, rows, majority, classes=CLASSES):
     """구간 단위, 클립 단위(구간 확률 평균), 가장 많은 분류로만 답했을 때."""
-    window = metrics(labels.tolist(), probs.argmax(-1).tolist())
+    window = metrics(labels.tolist(), probs.argmax(-1).tolist(), classes)
     by_clip = defaultdict(list)
     for i, r in enumerate(rows):
         by_clip[r["folder"], r["clip"]].append(i)
@@ -141,10 +148,10 @@ def evaluate(probs, labels, rows, majority):
     for idx in by_clip.values():
         clip_true.append(int(labels[idx[0]]))
         clip_pred.append(int(probs[idx].mean(0).argmax()))
-    clip = metrics(clip_true, clip_pred)
-    base = {"window": metrics(labels.tolist(), [majority] * len(labels)),
-            "clip": metrics(clip_true, [majority] * len(clip_true))}
-    return {"window": window, "clip": clip, "majority_baseline": base, "majority_class": CLASSES[majority]}
+    clip = metrics(clip_true, clip_pred, classes)
+    base = {"window": metrics(labels.tolist(), [majority] * len(labels), classes),
+            "clip": metrics(clip_true, [majority] * len(clip_true), classes)}
+    return {"window": window, "clip": clip, "majority_baseline": base, "majority_class": classes[majority]}
 
 
 def train(args):
@@ -155,20 +162,23 @@ def train(args):
         torch.cuda.set_per_process_memory_fraction(min(1.0, args.max_gpu_gb * 1e9 / total))
     torch.backends.cudnn.benchmark = True
     os.makedirs(args.out, exist_ok=True)
-    tr_rows = read_index(args.strips, "train", args.limit)
-    va_rows = read_index(args.strips, "val", args.limit)
-    tr_dl = loader(Strips(args.strips, tr_rows, flip=True), args.batch, True, args.workers)
-    va_dl = loader(Strips(args.strips, va_rows), args.batch, False, args.workers)
-    model = Model(pretrained=not args.no_pretrained).to(device)
+    classes = ORDER[args.species]
+    tr_rows = read_index(args.strips, "train", args.limit, classes)
+    va_rows = read_index(args.strips, "val", args.limit, classes)
+    tr_dl = loader(Strips(args.strips, tr_rows, flip=True, classes=classes), args.batch, True, args.workers)
+    va_dl = loader(Strips(args.strips, va_rows, classes=classes), args.batch, False, args.workers)
+    model = Model(not args.no_pretrained, classes).to(device)
     opt = torch.optim.AdamW([{"params": model.backbone.parameters(), "lr": args.lr},
                              {"params": list(model.temporal.parameters()) + list(model.head.parameters()),
                               "lr": args.lr * 10}], weight_decay=1e-4)
-    weights = class_weights(tr_rows)
+    weights = class_weights(tr_rows, classes)
     loss_fn = nn.CrossEntropyLoss(weight=weights.to(device))
-    majority = CLASSES.index(Counter(r["class"] for r in tr_rows).most_common(1)[0][0])
+    majority = classes.index(Counter(r["class"] for r in tr_rows).most_common(1)[0][0])
     state = {"epoch": 0, "best_f1": -1.0, "best_epoch": 0, "bad_epochs": 0, "history": []}
     if args.resume:
         ck = torch.load(args.resume, map_location=device, weights_only=False)
+        if ck["config"].get("species", "DOG") != args.species:
+            raise SystemExit("체크포인트의 종과 --species가 다릅니다.")
         model.load_state_dict(ck["model"])
         opt.load_state_dict(ck["opt"])
         state = ck["state"]
@@ -177,7 +187,7 @@ def train(args):
         torch.set_rng_state(ck["rng"]["torch"].cpu())  # map_location이 GPU로 옮겨 놓으므로 되돌린다
         print(f"이어서 학습: {state['epoch']}에폭 다음부터", flush=True)
     config = {k: v for k, v in vars(args).items() if k != "func"}
-    config |= {"class_weights": dict(zip(CLASSES, weights.tolist())), "train_windows": len(tr_rows),
+    config |= {"class_weights": dict(zip(classes, weights.tolist())), "train_windows": len(tr_rows),
                "val_windows": len(va_rows), "seed": SEED, "device": str(device)}
     with open(os.path.join(args.out, "config.json"), "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=1)
@@ -199,7 +209,7 @@ def train(args):
                       f" {time.time() - start:.0f}s", flush=True)
         train_time = time.time() - start
         probs, labels = predict(model, va_dl, device)
-        result = evaluate(probs, labels, va_rows, majority)
+        result = evaluate(probs, labels, va_rows, majority, classes)
         f1 = result["window"]["macro_f1"]
         improved = f1 > state["best_f1"]
         state["epoch"] = epoch
@@ -227,18 +237,20 @@ def run_eval(args):
     seed_all(SEED)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(args.checkpoint, map_location=device, weights_only=False)
-    model = Model(pretrained=False).to(device)
+    species = ck["config"].get("species", "DOG")
+    classes = ORDER[species]
+    model = Model(False, classes).to(device)
     model.load_state_dict(ck["model"])
-    rows = read_index(args.strips, args.split, args.limit)
-    tr_rows = read_index(args.strips, "train")
-    majority = CLASSES.index(Counter(r["class"] for r in tr_rows).most_common(1)[0][0])
-    probs, labels = predict(model, loader(Strips(args.strips, rows), args.batch, False, args.workers), device)
-    result = evaluate(probs, labels, rows, majority)
+    rows = read_index(args.strips, args.split, args.limit, classes)
+    tr_rows = read_index(args.strips, "train", classes=classes)
+    majority = classes.index(Counter(r["class"] for r in tr_rows).most_common(1)[0][0])
+    probs, labels = predict(model, loader(Strips(args.strips, rows, classes=classes), args.batch, False, args.workers), device)
+    result = evaluate(probs, labels, rows, majority, classes)
     if args.split == "test":  # 처음 보는 프로필만 따로
         idx = [i for i, r in enumerate(rows) if r.get("in_train_profile") == "N"]
         if idx:
-            result["unseen_profile"] = evaluate(probs[idx], labels[idx], [rows[i] for i in idx], majority)
-    result |= {"split": args.split, "checkpoint_epoch": ck["state"]["best_epoch"]}
+            result["unseen_profile"] = evaluate(probs[idx], labels[idx], [rows[i] for i in idx], majority, classes)
+    result |= {"species": species, "split": args.split, "checkpoint_epoch": ck["state"]["best_epoch"]}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=1)
     print(f"{args.split}: 구간 macro F1 {result['window']['macro_f1']:.4f}, 클립 macro F1 {result['clip']['macro_f1']:.4f}")
@@ -246,7 +258,7 @@ def run_eval(args):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="행동 6분류 학습·평가")
+    p = argparse.ArgumentParser(description="행동 분류 학습·평가")
     sub = p.add_subparsers(required=True)
     t = sub.add_parser("train")
     t.add_argument("strips")
@@ -261,6 +273,7 @@ def main(argv=None):
     t.add_argument("--max-gpu-gb", type=float, default=20.0)
     t.add_argument("--log-every", type=int, default=100)
     t.add_argument("--no-pretrained", action="store_true", help="사전학습 가중치 없이(테스트용)")
+    add_species(t)
     t.set_defaults(func=train)
     e = sub.add_parser("eval")
     e.add_argument("strips")

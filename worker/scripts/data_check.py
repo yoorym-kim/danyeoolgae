@@ -3,10 +3,10 @@
 압축을 풀지 않고 zip 안의 파일 이름과 라벨 JSON만 읽는다. 원본은 읽기만 한다.
 출력은 집계표뿐이다. 개별 라벨 값이나 URL은 적지 않는다.
 
-  python data_check.py <데이터 폴더> --out <결과.md> [--crc]
+  python data_check.py <데이터 폴더> --out <결과.md> [--species CAT] [--crc]
 
-폴더 구조: <split>/DOG/[라벨]<행동>.zip 안에 <행동>/<클립>.json,
-          <split>/DOG/[원천]<행동>.zip 안에 <행동>/<클립>/frame_<번호>_timestamp_<ms>.jpg
+폴더 구조: <split>/<종>/[라벨]<행동>.zip 안에 <행동>/<클립>.json,
+          <split>/<종>/[원천]<행동>.zip 안에 <행동>/<클립>/frame_<번호>_timestamp_<ms>.jpg
 """
 import argparse
 import json
@@ -15,6 +15,8 @@ import re
 import statistics
 import zipfile
 from collections import defaultdict
+
+from behavior_classes import add_species
 
 ZIP = re.compile(r"^\[(라벨|원천)\](.+)\.zip$")
 FRAME = re.compile(r"([^/]+)/frame_(\d+)_timestamp_\d+\.jpg$", re.I)
@@ -63,10 +65,10 @@ def crc_check(path):
         return f"열 수 없음: {type(error).__name__}"
 
 
-def scan(root, crc=False):
+def scan(root, crc=False, species="DOG"):
     groups, archives = defaultdict(Group), []
     for split in sorted(os.listdir(root)):
-        folder = os.path.join(root, split, "DOG")
+        folder = os.path.join(root, split, species)
         if not os.path.isdir(folder):
             continue
         for file in sorted(os.listdir(folder)):
@@ -164,10 +166,11 @@ def main():
     parser.add_argument("root")
     parser.add_argument("--out", required=True)
     parser.add_argument("--crc", action="store_true", help="zip 안의 모든 파일 CRC를 검사한다(전체를 읽어 느림)")
+    add_species(parser)
     args = parser.parse_args()
     if not os.path.isdir(args.root):
         parser.error(f"폴더가 없습니다: {args.root}")
-    groups, archives = scan(args.root, args.crc)
+    groups, archives = scan(args.root, args.crc, args.species)
     with open(args.out, "w", encoding="utf-8") as f:
         f.write(report(groups, archives))
     print(f"점검 끝 -> {args.out}")

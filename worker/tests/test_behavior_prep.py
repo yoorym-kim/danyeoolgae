@@ -29,8 +29,8 @@ def jpg(size, color, box=None, bars=False):
     return buf.getvalue()
 
 
-def make(root, frames, bars=False):
-    folder = root / "raw" / "Training" / "DOG"
+def make(root, frames, bars=False, species="DOG"):
+    folder = root / "raw" / "Training" / species
     folder.mkdir(parents=True)
     box = {"x": 100, "y": 60, "width": 40, "height": 80}
     with zipfile.ZipFile(folder / "[라벨]SIT.zip", "w") as lab, zipfile.ZipFile(folder / "[원천]SIT.zip", "w") as src:
@@ -86,3 +86,9 @@ def test_V003_띠_이미지를_한_번만_만들고_다시_쓴다(tmp_path):
     assert again["made"] == 0 and again["skipped"] == 2
     assert first.stat().st_mtime_ns == mtime
     assert sorted((p.name, p.stat().st_size) for p in raw.rglob("*")) == before  # 원본은 그대로
+
+
+def test_V003_고양이_폴더에서도_만든다(tmp_path):
+    raw, lists = make(tmp_path, list(range(102, 163, 6)), species="CAT")
+    total, _ = prep.prepare(raw, lists, tmp_path / "out", workers=1, species="CAT")
+    assert total["made"] == 2 and total["errors"] == 0

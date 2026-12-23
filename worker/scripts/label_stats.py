@@ -24,7 +24,7 @@ FIELDS = {
     "감정(보호자)": ("owner.emotion",),
     "촬영 상황(보호자)": ("owner.situation",),
 }
-CROSS = [("종", "행동"), ("종", "행동이상"), ("종", "행동이상", "행동"), ("종", "행동이상", "감정(검수)"),
+CROSS = [("종", "폴더"), ("종", "폴더", "행동"), ("종", "행동"), ("종", "행동이상"), ("종", "행동이상", "행동"), ("종", "행동이상", "감정(검수)"),
          ("종", "행동이상", "촬영 상황(보호자)")]
 
 
@@ -57,6 +57,7 @@ class Stats:
         self.schema = Counter()
         self.sources = []
         self.errors = []
+        self.folder = "(없음)"  # 지금 읽는 zip의 행동 폴더
 
     def add(self, raw):
         data = json.loads(raw.decode("utf-8-sig"))
@@ -66,7 +67,7 @@ class Stats:
         self.total += 1
         if self.total <= 200:
             self.schema.update(keys_of(data))
-        row = {name: pick(meta, paths) for name, paths in FIELDS.items()}
+        row = {name: pick(meta, paths) for name, paths in FIELDS.items()} | {"폴더": self.folder}
         for group in [(name,) for name in FIELDS] + CROSS:
             self.counts[group, tuple(row[name] for name in group)] += 1
 
@@ -110,7 +111,9 @@ def scan(root):
             path = os.path.join(folder, file)
             name, size, lower = os.path.relpath(path, root), os.path.getsize(path), file.lower()
             result, note = (Counter(), 0, Counter()), ""
+            stats.folder = "(없음)"
             if lower.endswith(ARCHIVES):
+                stats.folder = re.sub(r"^\[[^\]]*\]", "", file.split(".")[0])
                 print(f"읽는 중: {name} ({size / 1e9:.2f}GB)", flush=True)
                 try:
                     if lower.endswith(".zip"):
@@ -127,6 +130,7 @@ def scan(root):
                 loose.append((path, size))
                 continue
             stats.sources.append((name, size, *result, note))
+    stats.folder = "(없음)"
     if loose:
         members = ((p, lambda p=p: open(p, "rb")) for p, _ in loose)
         stats.sources.append(("(압축되지 않은 파일)", sum(s for _, s in loose), *scan_members(stats, members, False), ""))
