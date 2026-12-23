@@ -1,6 +1,6 @@
 # 다녀올개! — Claude 작업 규칙
 
-외출 중 집에서 찍은 영상을 올리면 AI가 반려견의 행동을 분석해 외출마다 불안지수 리포트를 만드는 웹앱.
+외출 중 집에서 찍은 영상을 올리면 AI가 반려동물의 행동을 분석해 외출마다 불안지수 리포트를 만드는 웹앱.
 
 ## 구조
 - `api/` Spring Boot 3 (Java, JPA, Spring Batch), `worker/` Python (Ultralytics YOLO), `infra/` Docker Compose·배포 설정. 프론트엔드는 별도 레포 `danyeoolgae-front`. `api/`는 유형별 패키지(controller/service/repository/entity/config/global/infra).
