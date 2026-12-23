@@ -128,3 +128,58 @@ def test_V003_종이_적히지_않은_예전_개_가중치도_평가한다(tmp_p
     result = bt.main(["eval", str(tmp_path / "strips"), str(tmp_path / "old.pt"), "--split", "val",
                       "--out", str(tmp_path / "val.json"), "--workers", "0"])
     assert result["species"] == "DOG" and len(result["window"]["confusion"]) == 6
+
+
+def moving_strip(path):
+    """프레임마다 다른 무늬의 띠 이미지."""
+    g = torch.Generator().manual_seed(1)
+    blocks = torch.randint(0, 255, (14, 14 * 8, 3), generator=g, dtype=torch.uint8)
+    Image.fromarray(blocks.numpy()).resize((224 * 8, 224), Image.NEAREST).save(path, quality=95)
+
+
+def test_V003_증강은_8장에_똑같이_적용되고_시드가_같으면_같다(tmp_path):
+    frame = torch.rand(1, 3, 224, 224, generator=torch.Generator().manual_seed(1))
+    same = frame.expand(8, -1, -1, -1)
+    changed = 0
+    for seed in range(30):
+        out = bt.camera(same, bt.random.Random(seed))
+        assert out.shape == same.shape and 0 <= out.min() and out.max() <= 1.0001
+        spread = (out - out[:1]).abs().max()
+        assert spread < 0.4  # 잡음 말고는 프레임마다 다르지 않다
+        assert torch.equal(out, bt.camera(same, bt.random.Random(seed)))
+        changed += not torch.equal(out, same)
+    assert changed > 20
+
+
+def test_V003_증강을_적지_않으면_입력이_예전과_같고_평가용_변형은_늘_같다(tmp_path):
+    moving_strip(tmp_path / "s.jpg")
+    row = {"path": "s.jpg", "class": "눕기"}
+    get = lambda **k: bt.Strips(str(tmp_path), [row], **k)[0][0]
+    im = torch.from_numpy(bt.np.asarray(Image.open(tmp_path / "s.jpg")).copy())
+    old = (im.view(224, 8, 224, 3).permute(1, 3, 0, 2).float() / 255 - bt.MEAN) / bt.STD
+    assert torch.equal(get(), old)
+    for view in bt.VIEWS:
+        assert torch.equal(get(view=view), get(view=view)) and not torch.equal(get(view=view), old)
+
+
+def test_V003_눕기와_앉기는_하나로_보고_앞뒤_두_구간까지_평균한다():
+    rows = [{"folder": "F", "clip": c, "window_start_ms": str(s)} for c, s in [("a", 10000), ("a", 0), ("a", 2000), ("b", 0)]]
+    probs = torch.tensor([[0., 0, 1, 0, 0, 0], [0, 1, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1]])
+    s = bt.smoothed(probs, rows)
+    assert torch.allclose(s[0], torch.tensor([1 / 3, 1 / 3, 1 / 3, 0, 0, 0])) and torch.equal(s[3], probs[3])
+    assert bt.rest(probs, torch.tensor([1, 2, 1, 5])) == {"precision": 1.0, "recall": pytest.approx(2 / 3)}
+
+
+def test_V003_증강과_라벨_완화로_학습하고_다른_설정으로는_이어_학습하지_않는다(tmp_path):
+    strips = tmp_path / "strips"
+    fake_strips(strips)
+    options = ("--augment", "camera", "--label-smoothing", "0.1")
+    full = bt.main(train_args(strips, tmp_path / "a", *options))
+    first = str(tmp_path / "a" / "epoch_01.pt")
+    with pytest.raises(SystemExit):
+        bt.main(train_args(strips, tmp_path / "x", "--resume", first))
+    resumed = bt.main(train_args(strips, tmp_path / "b", "--resume", first, *options))
+    assert resumed["history"][1]["train_loss"] == pytest.approx(full["history"][1]["train_loss"], rel=1e-3)
+    result = bt.main(["eval", str(strips), str(tmp_path / "a" / "best.pt"), "--split", "val", "--view", "dark",
+                      "--out", str(tmp_path / "v.json"), "--workers", "0"])
+    assert result["view"] == "dark" and set(result["rest"]) == {"window", "smoothed"}
