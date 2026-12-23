@@ -22,6 +22,7 @@ public class SessionMetrics {
     private boolean learning;
     private String baselineJson;
     private String zoneStayJson;
+    private String narrative;
     private LocalDateTime createdAt;
 
     protected SessionMetrics() {}
@@ -43,6 +44,9 @@ public class SessionMetrics {
         this.createdAt = LocalDateTime.now();
     }
 
+    public Long getId() { return id; }
+    /** 쉬운 문장으로 옮긴 설명. 만들기 전에는 null. */
+    public String getNarrative() { return narrative; }
     public Long getSessionId() { return sessionId; }
     public Long getPetId() { return petId; }
     public Integer getDurationSec() { return durationSec; }
