@@ -39,6 +39,8 @@ public class PetController {
     private static final Logger log = LoggerFactory.getLogger(PetController.class);
     static final int MAX_PHOTO_BYTES = 2 * 1024 * 1024;
     static final int PHOTO_TTL = 3600;
+    static final String NAME = "[가-힣a-zA-Z0-9 ]+";
+    static final String NAME_MESSAGE = "이름은 한글, 영문, 숫자와 띄어쓰기만 쓸 수 있습니다.";
 
     private final PetRepository pets;
     private final HouseholdMemberRepository members;
@@ -53,13 +55,14 @@ public class PetController {
     }
 
     public record CreatePetRequest(
-        @NotBlank @Size(max = 20) String name,
+        @NotBlank @Size(max = 20) @Pattern(regexp = NAME, message = NAME_MESSAGE) String name,
         @NotBlank @Pattern(regexp = "DOG", message = "현재는 강아지(DOG)만 지원합니다.") String species,
         @Size(max = 50) String breed,
         LocalDate birthDate,
         Integer ageYears,
         @DecimalMin("0.1") @DecimalMax("100") BigDecimal weightKg,
-        Boolean neutered) {}
+        Boolean neutered,
+        @Schema(allowableValues = {"MALE", "FEMALE"}) @Pattern(regexp = "MALE|FEMALE", message = "성별은 MALE 또는 FEMALE이어야 합니다.") String sex) {}
 
     /** PATCH 본문. 보낸 필드만 setter가 불리므로, 안 보낸 것과 명시적 null을 구분한다. */
     public static class UpdatePetRequest {
@@ -69,12 +72,15 @@ public class PetController {
         private LocalDate birthDate;
         @DecimalMin("0.1") @DecimalMax("100") private BigDecimal weightKg;
         private Boolean neutered;
+        @Schema(allowableValues = {"MALE", "FEMALE"}) @Pattern(regexp = "MALE|FEMALE", message = "성별은 MALE 또는 FEMALE이어야 합니다.") private String sex;
 
         public String getName() { return name; }
         public String getBreed() { return breed; }
         public LocalDate getBirthDate() { return birthDate; }
         public BigDecimal getWeightKg() { return weightKg; }
         public Boolean getNeutered() { return neutered; }
+        public String getSex() { return sex; }
+        public void setSex(String sex) { this.sex = sex; sent.add("sex"); }
         public void setName(String name) { this.name = name; sent.add("name"); }
         public void setBreed(String breed) { this.breed = breed; sent.add("breed"); }
         public void setBirthDate(LocalDate birthDate) { this.birthDate = birthDate; sent.add("birthDate"); }
@@ -94,13 +100,14 @@ public class PetController {
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) BigDecimal weightKg,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Boolean neutered,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "사진 주소(1시간 유효)") String photoUrl,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "삭제한 아이. 지난 기록을 볼 때만 쓴다") boolean deleted) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "삭제한 아이. 지난 기록을 볼 때만 쓴다") boolean deleted,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, allowableValues = {"MALE", "FEMALE"}) String sex) {}
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<PetProfile> create(@AuthenticationPrincipal Long userId, @Valid @RequestBody CreatePetRequest r) {
         Pet p = pets.save(new Pet(householdId(userId), r.name(), r.species(), r.breed(), r.birthDate(),
-            r.ageYears(), r.weightKg(), r.neutered()));
+            r.ageYears(), r.weightKg(), r.neutered(), r.sex()));
         return ApiResponse.ok(toProfile(p));
     }
 
@@ -127,11 +134,16 @@ public class PetController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "이름은 비울 수 없습니다.");
         }
         Pet p = find(userId, id);
+        // 규칙이 생기기 전에 지은 이름은 바꾸지 않는 한 그대로 둔다
+        if (r.has("name") && !r.getName().equals(p.getName()) && !r.getName().matches(NAME)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", NAME_MESSAGE);
+        }
         p.update(r.has("name") ? r.getName() : p.getName(),
             r.has("breed") ? r.getBreed() : p.getBreed(),
             r.has("birthDate") ? r.getBirthDate() : p.getBirthDate(),
             r.has("weightKg") ? r.getWeightKg() : p.getWeightKg(),
-            r.has("neutered") ? r.getNeutered() : p.getNeutered());
+            r.has("neutered") ? r.getNeutered() : p.getNeutered(),
+            r.has("sex") ? r.getSex() : p.getSex());
         return ApiResponse.ok(toProfile(p));
     }
 
@@ -204,7 +216,7 @@ public class PetController {
         String key = p.getPhotoKey();
         String url = key != null && key.startsWith("pets/" + p.getId() + "/") ? storage.presignGet(key, PHOTO_TTL) : null;
         return new PetProfile(p.getId(), p.getName(), p.getSpecies(), p.getBreed(), p.getBirthDate(),
-            p.getAgeYears(), p.getWeightKg(), p.getNeutered(), url, p.isDeleted());
+            p.getAgeYears(), p.getWeightKg(), p.getNeutered(), url, p.isDeleted(), p.getSex());
     }
 
     private Long householdId(Long userId) {

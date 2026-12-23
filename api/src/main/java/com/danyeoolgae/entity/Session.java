@@ -25,6 +25,7 @@ public class Session {
     private Double progress;
     private String modelVersion;
     private LocalDateTime filesDeletedAt;
+    private String zonesJson;
 
     protected Session() {}
 
@@ -62,6 +63,9 @@ public class Session {
         this.totalParts = null;
     }
 
+    /** 이 영상 화면에 맞춰 정한 구역. null이면 장면의 구역을 쓴다. */
+    public String getZonesJson() { return zonesJson; }
+    public void setZonesJson(String zonesJson) { this.zonesJson = zonesJson; }
     public void setProgress(double progress) { this.progress = progress; }
     public void finishAnalysis(String modelVersion) { this.modelVersion = modelVersion; this.progress = 1.0; }
     public Double getProgress() { return progress; }

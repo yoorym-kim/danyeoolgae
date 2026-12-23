@@ -95,8 +95,8 @@ async function main() {
     throw e
   }
   token = (await call('POST', '/auth/login', { email: EMAIL, password: PASSWORD })).accessToken
-  const { petId } = await call('POST', '/pets', { name: '보리', species: 'DOG', breed: '시바견', birthDate: '2021-04-12', weightKg: 9.2, neutered: true })
-  const { petId: chocoId } = await call('POST', '/pets', { name: '초코', species: 'DOG', breed: '푸들', birthDate: '2023-09-03', weightKg: 4.6, neutered: false })
+  const { petId } = await call('POST', '/pets', { name: '보리', species: 'DOG', breed: '시바견', birthDate: '2021-04-12', weightKg: 9.2, neutered: true, sex: 'MALE' })
+  const { petId: chocoId } = await call('POST', '/pets', { name: '초코', species: 'DOG', breed: '푸들', birthDate: '2023-09-03', weightKg: 4.6, neutered: false, sex: 'FEMALE' })
   for (const [id, file] of [[petId, 'bori'], [chocoId, 'choco']]) {
     const res = await fetch(`${API}/pets/${id}/photo`, {
       method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/png' }, body: await readFile(new URL(`demo/${file}.png`, import.meta.url)),
