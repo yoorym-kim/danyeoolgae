@@ -6,6 +6,9 @@ import com.danyeoolgae.entity.SessionPet;
 import com.danyeoolgae.repository.SessionPetRepository;
 import com.danyeoolgae.service.EvidenceService;
 import com.danyeoolgae.service.MetricsService;
+import com.danyeoolgae.service.NarrativeService;
+import com.danyeoolgae.entity.Pet;
+import com.danyeoolgae.repository.PetRepository;
 
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
@@ -22,10 +25,12 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -46,10 +51,14 @@ public class ReportController {
     private final CurrentHousehold household;
     private final ObjectMapper om;
     private final EvidenceService evidenceService;
+    private final NarrativeService narratives;
+    private final PetRepository pets;
 
     public ReportController(SessionRepository sessions, SessionMetricsRepository metrics, MetricsService metricsService,
                             CurrentHousehold household, ObjectMapper om, SessionPetRepository sessionPets,
-                            EvidenceService evidenceService) {
+                            EvidenceService evidenceService, NarrativeService narratives, PetRepository pets) {
+        this.narratives = narratives;
+        this.pets = pets;
         this.evidenceService = evidenceService;
         this.sessionPets = sessionPets;
         this.sessions = sessions;
@@ -116,6 +125,36 @@ public class ReportController {
         Loaded l = load(userId, id, petId);
         boolean multi = sessionPets.findBySessionIdIn(List.of(id)).size() > 1;
         return ApiResponse.ok(evidenceService.of(l.session, l.metrics.getPetId(), multi));
+    }
+
+    /** available이 false면 새로 만들 수 없다(기능이 꺼졌거나 행동을 인식하지 못한 기록). text는 만들기 전에 null. */
+    public record SessionNarrative(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean available,
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String text) {}
+
+    /** R009 저장해 둔 쉬운 설명. 새로 만들지 않는다. */
+    @GetMapping("/narrative")
+    public ApiResponse<SessionNarrative> narrative(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+                                                   @RequestParam(required = false) Long petId) {
+        SessionMetrics m = load(userId, id, petId).metrics;
+        return ApiResponse.ok(new SessionNarrative(narratives.available(m), m.getNarrative()));
+    }
+
+    /** R009 보호자가 누를 때 쉬운 설명을 만든다. 이미 있으면 그대로 돌려준다. */
+    @PostMapping("/narrative")
+    public ApiResponse<SessionNarrative> createNarrative(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+                                                         @RequestParam(required = false) Long petId) {
+        Loaded l = load(userId, id, petId);
+        SessionMetrics m = l.metrics;
+        List<SessionMetrics> prev = metrics.earlier(m.getPetId(), l.session.getStartedAt(), id);
+        Map<String, Integer> stay = metricsService.zoneStay(m);
+        Comparison c = comparison(m, stay, prev.isEmpty() ? null : prev.get(0));
+        Map<String, String> changes = new LinkedHashMap<>();
+        c.changes().forEach(z -> changes.put(z.zone(), z.note()));
+        String text = narratives.create(m, l.session.getHouseholdId(), new NarrativeService.Facts(
+            pets.findById(m.getPetId()).map(Pet::getName).orElseThrow(), stay,
+            c.previous() == null ? null : c.previous().anxietyIndex(), c.anxietyIndexDelta(), changes,
+            suggestion(m, streak(m, l.session), l.session).text()));
+        return ApiResponse.ok(new SessionNarrative(true, text));
     }
 
     /** 구역이 겹치면 합이 영상 길이를 넘을 수 있어 0 밑으로 내려가지 않게 한다. */

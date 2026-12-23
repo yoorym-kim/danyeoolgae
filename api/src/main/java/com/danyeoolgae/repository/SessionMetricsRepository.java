@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface SessionMetricsRepository extends JpaRepository<SessionMetrics, Long> {
     List<SessionMetrics> findBySessionId(Long sessionId);
@@ -20,6 +21,12 @@ public interface SessionMetricsRepository extends JpaRepository<SessionMetrics, 
     @Modifying
     @Query("delete from SessionMetrics m where m.sessionId = :sessionId")
     void deleteBySessionId(@Param("sessionId") Long sessionId);
+
+    /** 문장을 만드는 사이에 다시 지정해 지표가 사라졌으면 아무것도 바꾸지 않는다. */
+    @Modifying
+    @Transactional
+    @Query("update SessionMetrics m set m.narrative = :text where m.id = :id")
+    void saveNarrative(@Param("id") Long id, @Param("text") String text);
 
     List<SessionMetrics> findBySessionIdIn(Collection<Long> sessionIds);
 
