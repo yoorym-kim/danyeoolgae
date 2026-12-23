@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import time
 
 log = logging.getLogger("worker")
 
@@ -21,9 +22,11 @@ def handle_message(body: str, receive_count: int, api, download, upload, analyze
     try:
         session = api.start(session_id)
         path = download(object_key)
+        started = time.monotonic()
         result = analyze(path, session["zones"], session["petCount"], lambda v: api.progress(session_id, v), save_image)
         # 같은 세션·같은 모델 버전의 재처리는 같은 키라서 서버가 중복을 무시한다
         api.result(session_id, f"{session_id}:{model_version}:{object_key}", model_version, result)
+        log.info("세션 %s 분석 완료: 영상 %s초, 분석 %.0f초", session_id, result["durationSec"], time.monotonic() - started)
         return True
     except Exception as e:  # noqa: BLE001 - 어떤 실패든 보고하고 재전달 여부를 결정한다
         log.exception("세션 %s 분석 실패", session_id)
