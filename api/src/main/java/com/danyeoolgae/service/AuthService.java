@@ -44,13 +44,14 @@ public class AuthService {
     private final ShareLinkRepository links;
     private final Clock clock;
     private final LoginAttempts attempts;
+    private final EmailCodes emailCodes;
     private final long refreshTtlSeconds;
     private final String unknownUserHash;
     private final SecureRandom random = new SecureRandom();
 
     public AuthService(UserRepository users, HouseholdRepository households, HouseholdMemberRepository members,
                        RefreshTokenRepository refreshTokens, PasswordEncoder encoder, JwtProvider jwt, ShareLinkRepository links, Clock clock,
-                       LoginAttempts attempts,
+                       LoginAttempts attempts, EmailCodes emailCodes,
                        @Value("${app.jwt.refresh-ttl-seconds}") long refreshTtlSeconds) {
         this.users = users;
         this.households = households;
@@ -61,6 +62,7 @@ public class AuthService {
         this.links = links;
         this.clock = clock;
         this.attempts = attempts;
+        this.emailCodes = emailCodes;
         this.refreshTtlSeconds = refreshTtlSeconds;
         this.unknownUserHash = encoder.encode("unknown-user");
     }
@@ -68,18 +70,46 @@ public class AuthService {
     public record Signed(long userId, String email, String nickname, long householdId) {}
     public record Tokens(String accessToken, String refreshToken, long expiresIn) {}
 
-    @Transactional
-    public Signed signup(String email, String password, String nickname) {
+    /** 가입할 수 있는 이메일이면 확인 코드를 보낸다. */
+    public void sendEmailCode(String email) {
+        checkAvailable(email);
+        emailCodes.send(email);
+    }
+
+    private void checkAvailable(String email) {
         if (users.findByEmail(email).filter(User::isDeleted).isPresent()) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_WITHDRAWN", "탈퇴한 이메일입니다. 탈퇴하고 " + DataCleanup.ACCOUNT_DAYS + "일이 지나면 다시 가입할 수 있습니다.");
         }
         if (users.existsByEmail(email)) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_DUPLICATED", "이미 가입된 이메일입니다.");
         }
+    }
+
+    @Transactional
+    public Signed signup(String email, String password, String nickname, String emailCode) {
+        checkAvailable(email);
+        emailCodes.verify(email, emailCode);
         User u = users.save(new User(email, encoder.encode(password), nickname));
-        Household h = households.save(new Household(nickname == null ? "우리집" : nickname + "네"));
+        return new Signed(u.getId(), u.getEmail(), u.getNickname(), openHousehold(u));
+    }
+
+    private Long openHousehold(User u) {
+        Household h = households.save(new Household(u.getNickname() == null ? "우리집" : u.getNickname() + "네"));
         members.save(new HouseholdMember(h.getId(), u.getId(), "OWNER"));
-        return new Signed(u.getId(), u.getEmail(), u.getNickname(), h.getId());
+        return h.getId();
+    }
+
+    /** 처음이면 가입까지 한다. 카카오 이메일이 같아도 기존 이메일 계정과 합치지 않는다(주인이 같은지 확인할 수 없다). */
+    @Transactional
+    public Tokens kakaoLogin(long kakaoId) {
+        User u = users.findByKakaoId(kakaoId).orElse(null);
+        if (u == null) {
+            u = users.save(User.ofKakao(kakaoId));
+            openHousehold(u);
+        } else if (u.isDeleted()) {
+            throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_WITHDRAWN", "탈퇴한 계정입니다. 탈퇴하고 " + DataCleanup.ACCOUNT_DAYS + "일이 지나면 다시 가입할 수 있습니다.");
+        }
+        return issue(u.getId());
     }
 
     @Transactional
@@ -126,12 +156,14 @@ public class AuthService {
     @Transactional
     public Long withdraw(Long userId, String password) {
         User u = users.findById(userId).orElseThrow();
-        attempts.begin(u.getEmail());
-        if (!encoder.matches(password, u.getPasswordHash())) {
-            // 화면이 401을 받으면 토큰을 재발급하므로 400으로 알린다
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CREDENTIALS", "비밀번호가 올바르지 않습니다.");
+        if (u.getPasswordHash() != null) { // 카카오로 가입했으면 확인할 비밀번호가 없다
+            attempts.begin(u.getEmail());
+            if (password == null || !encoder.matches(password, u.getPasswordHash())) {
+                // 화면이 401을 받으면 토큰을 재발급하므로 400으로 알린다
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_CREDENTIALS", "비밀번호가 올바르지 않습니다.");
+            }
+            attempts.succeeded(u.getEmail());
         }
-        attempts.succeeded(u.getEmail());
         LocalDateTime now = LocalDateTime.now(clock.withZone(TimeConfig.KOREA));
         Long householdId = members.findByUserId(userId).orElseThrow().getHouseholdId();
         u.delete(now);

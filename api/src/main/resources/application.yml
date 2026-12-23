@@ -9,7 +9,22 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  mail:  # host가 비어 있으면 이메일 확인 없이 가입한다
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 management:
+  health:
+    mail:
+      enabled: false  # 메일 서버가 잠시 멈춰도 API는 정상으로 본다
   endpoints:
     web:
       exposure:
@@ -32,6 +47,11 @@ app:
   ai:  # 둘 중 하나라도 비어 있으면 쉬운 설명 기능이 꺼진다
     api-key: ${ANTHROPIC_API_KEY:}
     model: ${CLAUDE_MODEL:}
+  kakao:  # 둘 중 하나라도 비어 있으면 카카오 로그인이 꺼진다
+    client-id: ${KAKAO_CLIENT_ID:}
+    client-secret: ${KAKAO_CLIENT_SECRET:}
+    auth-url: https://kauth.kakao.com
+    api-url: https://kapi.kakao.com
   retention:
     video-days: ${VIDEO_RETENTION_DAYS:30}  # 원본 영상과 캡처 보관 기간. 바꾸면 화면 안내(프론트 constants)도 함께 바꾼다
   worker:

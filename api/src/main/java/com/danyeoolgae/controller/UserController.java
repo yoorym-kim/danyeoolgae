@@ -41,9 +41,10 @@ public class UserController {
 
     public record Me(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long userId,
                      @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "아직 정하지 않았으면 null") String nickname,
-                     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "반려견을 한 번이라도 등록했고 닉네임도 정했다") boolean onboarded) {}
+                     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "반려견을 한 번이라도 등록했고 닉네임도 정했다") boolean onboarded,
+                     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "카카오로 가입했으면 false") boolean hasPassword) {}
     public record UpdateMe(@NotBlank String nickname) {}
-    public record Withdraw(@NotBlank String password) {}
+    public record Withdraw(@Schema(nullable = true, description = "hasPassword가 false면 비운다") String password) {}
 
     @GetMapping
     public ApiResponse<Me> me(@AuthenticationPrincipal Long userId) {
@@ -71,7 +72,7 @@ public class UserController {
 
     /** 삭제한 아이도 센다. 다 지운 사용자를 처음 화면으로 돌려보내지 않는다. */
     private Me toMe(User u) {
-        return new Me(u.getId(), u.getNickname(), u.getNickname() != null && pets.existsByHouseholdId(household.idOf(u.getId())));
+        return new Me(u.getId(), u.getNickname(), u.getNickname() != null && pets.existsByHouseholdId(household.idOf(u.getId())), u.getPasswordHash() != null);
     }
 
     private User find(Long userId) {
