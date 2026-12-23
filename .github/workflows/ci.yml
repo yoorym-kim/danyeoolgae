@@ -19,7 +19,7 @@ jobs:
       - run: ./gradlew test bootJar
       # 실제 PostgreSQL과 배포 구성으로 띄워 본다
       - run: |
-          docker build -t danyeoolgae-api:ci . || { sleep 30; docker build -t danyeoolgae-api:ci .; }  # 기본 이미지 저장소가 잠시 거절할 때가 있다
+          docker build -t danyeoolgae-api:ci . || docker build -t danyeoolgae-api:ci --build-arg BASE=eclipse-temurin:21-jre .
           ../infra/deploy/smoke.sh danyeoolgae-api:ci
   worker:
     runs-on: ubuntu-latest
@@ -61,7 +61,7 @@ jobs:
       - name: 이미지 올리기
         run: |
           aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGE%%/*}"
-          docker build -t "$IMAGE" api || { sleep 30; docker build -t "$IMAGE" api; }
+          docker build -t "$IMAGE" api || docker build -t "$IMAGE" --build-arg BASE=eclipse-temurin:21-jre api
           docker push "$IMAGE"
       - name: 서버에 배포
         run: bash infra/deploy/release.sh
