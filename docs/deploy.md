@@ -38,6 +38,10 @@
    - `S3_BUCKET`, `SQS_QUEUE_URL`, `AWS_REGION=ap-northeast-2`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
    - `WORKER_API_TOKEN`: 서버의 `/opt/danyeoolgae/.env`에 있는 값
    - `BEHAVIOR_WEIGHTS`: `best.pt` 경로
+   - 화면이 없는 서버에서 `libGL.so.1` 오류가 나면 OpenCV를 화면 없는 판으로 바꾼다. `requirements-model.txt`를 다시 설치하면 이것도 다시 한다.
+     ```bash
+     pip uninstall -y opencv-python && pip install --force-reinstall opencv-python-headless
+     ```
 
 키와 토큰은 대화창, 이슈, 커밋에 붙여 넣지 않는다.
 
