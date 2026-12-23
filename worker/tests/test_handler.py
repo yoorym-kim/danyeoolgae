@@ -19,7 +19,8 @@ class FakeApi:
 BODY = json.dumps({"sessionId": 7, "objectKey": "sessions/7/a.mp4"})
 
 
-def test_success_passes_zones_saves_images_and_removes_video(tmp_path):
+def test_success_passes_zones_saves_images_and_removes_video(tmp_path, caplog):
+    caplog.set_level("INFO", logger="worker")
     api, saved = FakeApi(), {}
     video = tmp_path / "a.mp4"
     video.write_bytes(b"v")
@@ -28,13 +29,14 @@ def test_success_passes_zones_saves_images_and_removes_video(tmp_path):
         assert (zones[0]["name"], pet_count) == ("현관", 1)
         report(0.5)
         assert save_image("evidence/1-0.jpg", b"jpg") == "sessions/7/evidence/1-0.jpg"
-        return {"tracks": [], "events": [], "placeStats": []}
+        return {"durationSec": 60, "tracks": [], "events": [], "placeStats": []}
 
     assert handle_message(BODY, 1, api, lambda k: str(video), saved.__setitem__, analyze, "v1") is True
     assert [c[0] for c in api.calls] == ["start", "progress", "result"]
     assert api.calls[-1][2] == "7:v1:sessions/7/a.mp4"  # 재처리 시 같은 멱등 키
     assert saved == {"sessions/7/evidence/1-0.jpg": b"jpg"}
     assert not video.exists()  # 원본은 분석 서버에 남기지 않는다
+    assert "세션 7 분석 완료: 영상 60초" in caplog.text
 
 
 def test_failure_is_reported_and_retried_until_last_attempt(tmp_path):
