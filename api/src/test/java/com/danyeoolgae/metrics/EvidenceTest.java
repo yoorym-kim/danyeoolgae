@@ -43,6 +43,29 @@ class EvidenceTest {
     @Test
     void R009_noEventsMeansNoMoments() throws Exception {
         assertTrue(Evidence.pick(result("")).isEmpty());
-        assertTrue(Evidence.pick(result(state(1, "LYING", 0, 100, null))).isEmpty()); // 5분이 안 되면 진정으로 보지 않는다
+    }
+
+    @Test
+    void R009_quietOutingStillShowsWhatWasSeen() throws Exception {
+        // 불안 신호도 5분 이상의 안정도 없는 짧은 영상
+        List<Evidence.Moment> m = Evidence.pick(result(String.join(",",
+            state(1, "WALKING", 0, 20, null), state(1, "LYING", 20, 120, null), state(1, "WALKING", 120, 124, null))));
+        assertEquals(List.of(Set.of("ACTIVE"), Set.of("REST")), m.stream().map(Evidence.Moment::reasons).toList());
+        assertEquals(List.of(0, 20), m.stream().map(Evidence.Moment::startSec).toList());
+    }
+
+    @Test
+    void R009_calmMomentMatchesReportWhenPostureIsUnknown() throws Exception {
+        JsonNode r = result(String.join(",", state(1, "WALKING", 0, 30, null), state(1, "STILL", 30, 900, "거실")));
+        assertEquals(30, MetricsCalculator.compute(r, 900).calmAfterSec());
+        assertTrue(Evidence.pick(r).stream().anyMatch(x -> x.startSec() == 30 && x.reasons().contains("CALM")));
+    }
+
+    @Test
+    void R009_timelineMergesSameState() throws Exception {
+        JsonNode r = result(String.join(",", state(1, "SITTING", 0, 10, "거실"), state(1, "LYING", 10, 60, "러그"),
+            state(1, "PACING", 60, 90, null), state(1, "STILL", 90, 120, "현관"), state(1, "STILL", 200, 220, "거실")));
+        assertEquals(List.of(new Evidence.Span("REST", 0, 60), new Evidence.Span("PACING", 60, 90),
+            new Evidence.Span("WAIT", 90, 120), new Evidence.Span("REST", 200, 220)), Evidence.timeline(r));
     }
 }

@@ -43,4 +43,9 @@ public interface SessionMetricsRepository extends JpaRepository<SessionMetrics, 
     @Query("select m, s.startedAt from SessionMetrics m, Session s where m.sessionId = s.id and m.petId = :petId"
         + " and m.anxietyIndex is not null and s.startedAt >= :from and s.startedAt < :to order by s.startedAt")
     List<Object[]> scored(@Param("petId") Long petId, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /** 점수가 있는 기록을 최신순으로 limit개까지. */
+    @Query("select m from SessionMetrics m, Session s where m.sessionId = s.id and m.petId = :petId and m.anxietyIndex is not null"
+        + " order by s.startedAt desc, s.id desc")
+    List<SessionMetrics> latest(@Param("petId") Long petId, org.springframework.data.domain.Limit limit);
 }

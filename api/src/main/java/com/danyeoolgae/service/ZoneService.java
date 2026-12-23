@@ -40,9 +40,14 @@ public class ZoneService {
         return json(list.stream().map(z -> new ZoneIn(z.name(), z.polygon(), origin(z))).toList());
     }
 
+    /** 외출에 남긴 구역. 남긴 것이 없으면 비어 있다. */
+    public List<ZoneIn> of(String snapshot) {
+        return snapshot == null ? List.of() : read(snapshot, new TypeReference<>() {});
+    }
+
     /** 분석에 쓸 구역. 외출에 정한 것이 없으면(예전 기록) 장면의 구역을 쓴다. */
     public List<ZoneIn> forAnalysis(String snapshot, Long sceneId) {
-        if (snapshot != null) return read(snapshot, new TypeReference<>() {});
+        if (snapshot != null) return of(snapshot);
         return zones.findBySceneIdOrderByIdAsc(sceneId).stream().map(z -> new ZoneIn(z.getName(), polygon(z), z.getOrigin())).toList();
     }
 

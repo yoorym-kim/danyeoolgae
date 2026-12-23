@@ -80,7 +80,11 @@ class AnalysisQueueFlowTest {
             .andExpect(jsonPath("$.data.petCount").value(1)).andExpect(jsonPath("$.data.species.length()").value(1))
             .andExpect(jsonPath("$.data.species[0]").value("DOG")).andExpect(jsonPath("$.data.zones[0].name").value("현관"))
             .andExpect(jsonPath("$.data.zones[0].polygon[1][0]").value(0.3)); // Z002 워커가 구역 체류를 계산할 좌표
-        internal(post(api + "/analysis-start"), "").andExpect(status().isOk()); // 멱등
+        // 분석을 시작한 뒤 장면의 구역을 바꿔도 이 외출은 분석에 쓴 구역을 그대로 가진다
+        long sceneOf = sessions.findById(sid).orElseThrow().getSceneId();
+        mvc.perform(put("/api/v1/scenes/" + sceneOf + "/zones").header("Authorization", "Bearer " + t).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"zones\":[]}")).andExpect(status().isOk());
+        internal(post(api + "/analysis-start"), "").andExpect(status().isOk()).andExpect(jsonPath("$.data.zones[0].name").value("현관")); // 멱등
         internal(put(api + "/progress"), "{\"progress\":0.4}").andExpect(status().isOk());
         mvc.perform(get("/api/v1/sessions/" + sid).header("Authorization", "Bearer " + t))
             .andExpect(jsonPath("$.data.status").value("ANALYZING")).andExpect(jsonPath("$.data.progress").value(0.4));

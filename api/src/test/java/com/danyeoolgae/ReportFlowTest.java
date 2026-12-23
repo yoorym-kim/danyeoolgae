@@ -77,6 +77,13 @@ class ReportFlowTest {
             .andExpect(jsonPath("$.data.comparison.previousSessionId").value(s3))
             .andExpect(jsonPath("$.data.comparison.changes[0].note").value("체류 시간 증가"))
             .andExpect(jsonPath("$.data.charts.metrics[2].baseline").exists());
+        // 프로필 카드 요약과 근거 장면
+        mvc.perform(get("/api/v1/pets/insights").header("Authorization", "Bearer " + t)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].petId").value(pet)).andExpect(jsonPath("$.data[0].sessions").value(4))
+            .andExpect(jsonPath("$.data[0].avgCalmAfterSec").value(318)).andExpect(jsonPath("$.data[0].favoriteZone").value("러그"));
+        mvc.perform(get("/api/v1/sessions/" + s1 + "/evidence").header("Authorization", "Bearer " + t)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.moments.length()").value(2)).andExpect(jsonPath("$.data.zones.length()").value(0))
+            .andExpect(jsonPath("$.data.timeline[1].kind").value("REST")).andExpect(jsonPath("$.data.timeline[1].endSec").value(1800));
         JsonNode r3 = body(mvc.perform(get("/api/v1/sessions/" + s3 + "/summary").header("Authorization", "Bearer " + t)));
         JsonNode r4 = body(mvc.perform(get("/api/v1/sessions/" + s4 + "/summary").header("Authorization", "Bearer " + t)));
         org.junit.jupiter.api.Assertions.assertTrue(r4.at("/data/anxietyIndex").asInt() > r3.at("/data/anxietyIndex").asInt());
@@ -90,6 +97,8 @@ class ReportFlowTest {
             .content("{\"email\":\"r2@example.com\",\"password\":\"Passw0rd!\"}"))).at("/data/accessToken").asText();
         long scene = body(call(t, "/api/v1/scenes", "{\"name\":\"거실\"}")).at("/data/sceneId").asLong();
         long pet = body(call(t, "/api/v1/pets", "{\"name\":\"콩이\",\"species\":\"DOG\"}")).at("/data/petId").asLong();
+        mvc.perform(get("/api/v1/pets/insights").header("Authorization", "Bearer " + t))
+            .andExpect(jsonPath("$.data[0].sessions").value(0)).andExpect(jsonPath("$.data[0].favoriteZone").doesNotExist());
         long sid = session(t, scene, pet);
         String api = "/api/v1/internal/sessions/" + sid;
         mvc.perform(post(api + "/analysis-start").header("X-Worker-Token", "test-worker-token"));
