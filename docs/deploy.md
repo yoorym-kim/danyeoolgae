@@ -58,6 +58,7 @@
 ## 운영 메모
 - 서버의 설정은 `/opt/danyeoolgae/.env`에 있다. 화면 주소를 바꾸면 스택의 `FrontUrl`(S3 CORS)과 `.env`의 `APP_PUBLIC_URL`을 함께 바꾸고 다시 배포한다.
 - 허용한 화면 주소는 하나다. Vercel의 PR 미리보기 주소에서는 API를 부를 수 없다.
+- 분석 중에 API가 다시 떠도(배포 포함) 워커는 약 1분 동안 다시 보낸다. 실패한 분석은 5분 뒤에 다시 시도한다. 워커 계정에 `sqs:ChangeMessageVisibility` 권한이 없는 스택에서는 30분 뒤에 다시 시도한다.
 - **스택을 갱신하기 전에 변경 세트에서 `Server`가 교체(Replacement)되는지 확인한다.** 교체되면 DB가 사라지므로 먼저 백업한다.
   ```bash
   docker exec danyeoolgae-postgres-1 pg_dump -U danyeoolgae danyeoolgae > backup.sql

@@ -211,7 +211,7 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - { Effect: Allow, Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage"], Resource: !GetAtt Queue.Arn }
+              - { Effect: Allow, Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"], Resource: !GetAtt Queue.Arn }
               - { Effect: Allow, Action: "s3:GetObject", Resource: !Sub "${Bucket.Arn}/sessions/*" }
               # 캡처만 쓴다. 키가 유출돼도 원본 영상을 덮어쓸 수 없다
               - { Effect: Allow, Action: "s3:PutObject", Resource: !Sub "${Bucket.Arn}/sessions/*.jpg" }
