@@ -22,16 +22,18 @@ public class SessionMetrics {
     private boolean learning;
     private String baselineJson;
     private String zoneStayJson;
+    private Integer visibleSec;
     private String narrative;
     private LocalDateTime createdAt;
 
     protected SessionMetrics() {}
 
-    public SessionMetrics(Long sessionId, Long petId, Features f, Integer anxietyIndex, String grade,
+    public SessionMetrics(Long sessionId, Long petId, Features f, int visibleSec, Integer anxietyIndex, String grade,
                           boolean learning, String baselineJson, String zoneStayJson) {
         this.sessionId = sessionId;
         this.petId = petId;
         this.durationSec = f.durationSec();
+        this.visibleSec = visibleSec;
         this.calmAfterSec = f.calmAfterSec();
         this.anxietyOnsetSec = f.anxietyOnsetSec();
         this.doorZoneRatio = f.doorZoneRatio();
@@ -50,6 +52,8 @@ public class SessionMetrics {
     public Long getSessionId() { return sessionId; }
     public Long getPetId() { return petId; }
     public Integer getDurationSec() { return durationSec; }
+    /** 화면에 보인 시간(초). 예전 기록은 null. */
+    public Integer getVisibleSec() { return visibleSec; }
     public Integer getCalmAfterSec() { return calmAfterSec; }
     public Integer getAnxietyOnsetSec() { return anxietyOnsetSec; }
     public Double getDoorZoneRatio() { return doorZoneRatio; }

@@ -36,6 +36,19 @@ class MetricsCalculatorTest {
     }
 
     @Test
+    void visibleTimeAddsOnlyThePrimaryTracksStatesWithinTheVideo() throws Exception {
+        JsonNode r = json("""
+            {"events":[{"trackId":1,"type":"STATE","label":"LYING","startSec":0,"endSec":100},
+                       {"trackId":1,"type":"ABNORMAL","startSec":50,"endSec":90},
+                       {"trackId":1,"type":"STATE","label":"STILL","startSec":400,"endSec":450},
+                       {"trackId":2,"type":"STATE","label":"LYING","startSec":0,"endSec":30}]}
+            """);
+        assertEquals(150, MetricsCalculator.visibleSec(r, 600));
+        assertEquals(120, MetricsCalculator.visibleSec(r, 120));
+        assertEquals(0, MetricsCalculator.visibleSec(json("{\"events\":[]}"), 600));
+    }
+
+    @Test
     void shortCalmDoesNotCountAndNoOnsetIsNull() throws Exception {
         JsonNode r = json("""
             {"tracks":[{"trackId":1,"distance":0,"turns":0}],

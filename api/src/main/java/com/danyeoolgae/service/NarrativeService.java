@@ -107,6 +107,7 @@ public class NarrativeService {
         lines.add("등급: " + switch (m.getGrade()) { case "STABLE" -> "안정"; case "MILD" -> "경미"; default -> "불안"; });
         lines.add("불안지수: " + m.getAnxietyIndex() + "점" + (m.isLearning() ? " (잠정)" : ""));
         lines.add("영상 길이: " + time(m.getDurationSec()));
+        if (m.getVisibleSec() != null) lines.add("아이가 화면에 보인 시간: " + time(m.getVisibleSec()));
         lines.add("안정까지 걸린 시간: " + (m.getCalmAfterSec() == null ? "안정된 구간 없음" : m.getCalmAfterSec() == 0 ? "처음부터 안정" : time(m.getCalmAfterSec())));
         lines.add("불안 신호가 처음 보인 시점: " + (m.getAnxietyOnsetSec() == null ? "신호 없음" : m.getAnxietyOnsetSec() == 0 ? "영상 시작부터" : "영상 시작 후 " + time(m.getAnxietyOnsetSec())));
         lines.add("서성임: " + (m.getPacingScore() > 0 ? "있음" : "없음"));

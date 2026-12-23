@@ -77,7 +77,9 @@ public class ReportController {
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReportCharts charts, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Comparison comparison, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Recommendation> recommendations,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer) {}
     public record ReportCharts(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<MetricBar> metrics, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ZoneStay> zoneStay,
-                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "지정한 구역 밖에 있었거나 화면에 안 보인 시간(초). 판단 불가면 null") Integer otherSec) {}
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "지정한 구역 밖에 있었거나 화면에 안 보인 시간(초). 판단 불가면 null") Integer otherSec,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "영상 길이(초)") int durationSec,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "아이가 화면에 보인 시간(초). 예전 기록은 null") Integer visibleSec) {}
     public record MetricBar(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"calmDelay", "onsetEarliness", "doorZoneRatio", "pacingScore"}) String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double value,
                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double baseline) {}
     public record ZoneStay(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String zone, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int seconds) {}
@@ -114,7 +116,7 @@ public class ReportController {
         stay.forEach((zone, sec) -> zoneStay.add(new ZoneStay(zone, sec)));
 
         return ApiResponse.ok(new SessionReport(id, m.getPetId(), m.getGrade(), m.getAnxietyIndex(), m.isLearning(),
-            new ReportCharts(metricBars(m), zoneStay, otherSec(m, stay)), comparison(m, stay, prev.isEmpty() ? null : prev.get(0)),
+            new ReportCharts(metricBars(m), zoneStay, otherSec(m, stay), m.getDurationSec(), m.getVisibleSec()), comparison(m, stay, prev.isEmpty() ? null : prev.get(0)),
             List.of(suggestion(m, streak(m, l.session), l.session)), DISCLAIMER));
     }
 
