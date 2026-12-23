@@ -7,7 +7,7 @@ import time
 log = logging.getLogger("worker")
 
 
-def handle_message(body: str, receive_count: int, api, download, upload, analyze, model_version: str, max_attempts: int = 3) -> bool:
+def handle_message(body: str, receive_count: int, api, download, upload, analyze, version_of, max_attempts: int = 3) -> bool:
     """처리를 마쳤으면(성공 또는 최종 실패 보고) True, 큐가 다시 전달하게 둘 때 False."""
     msg = json.loads(body)
     session_id = int(msg["sessionId"])
@@ -23,7 +23,9 @@ def handle_message(body: str, receive_count: int, api, download, upload, analyze
         session = api.start(session_id)
         path = download(object_key)
         started = time.monotonic()
-        result = analyze(path, session["zones"], session["petCount"], lambda v: api.progress(session_id, v), save_image)
+        species = session.get("species") or ["DOG"]  # 종을 보내지 않던 API와도 맞춘다
+        model_version = version_of(species)
+        result = analyze(path, session["zones"], session["petCount"], lambda v: api.progress(session_id, v), save_image, species)
         # 같은 세션·같은 모델 버전의 재처리는 같은 키라서 서버가 중복을 무시한다
         api.result(session_id, f"{session_id}:{model_version}:{object_key}", model_version, result)
         log.info("세션 %s 분석 완료: 영상 %s초, 분석 %.0f초", session_id, result["durationSec"], time.monotonic() - started)

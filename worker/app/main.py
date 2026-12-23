@@ -37,7 +37,7 @@ def run() -> None:
     while True:
         try:
             poll(sqs, cfg.queue_url, lambda body, count: handle_message(
-                body, count, api, download, upload, analyzer.analyze, analyzer.MODEL_VERSION, cfg.max_attempts))
+                body, count, api, download, upload, analyzer.analyze, analyzer.model_version, cfg.max_attempts))
         except (BotoCoreError, ClientError):  # 네트워크가 끊겨도 워커는 꺼지지 않고 다시 연결한다
             log.exception("큐에 연결하지 못함, %s초 뒤 다시 시도", RECONNECT_SEC)
             time.sleep(RECONNECT_SEC)
