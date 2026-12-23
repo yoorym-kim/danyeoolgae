@@ -21,6 +21,8 @@
 ## 처음 한 번 준비 (레포 주인이 직접)
 비용이 드는 자원을 만든다. EC2(`t3.small`), 디스크 20GB, 공인 IP는 켜 두는 동안 계속 과금된다. AWS 루트 계정에는 MFA를 켜고, 스택을 만들 때 `AlertEmail`에 이메일을 넣어 예산 알림을 받는다(기본 월 30달러의 80%).
 
+**AWS 무료 플랜이면** 만료일이 되거나 크레딧을 다 쓰는 순간 서비스를 쓸 수 없고 계정이 닫힌다(데이터도 사라진다). 예산 알림은 크레딧을 빼지 않은 사용액으로 계산하므로, 알림을 받으면 남은 크레딧을 확인하고 유료 플랜으로 바꾸거나 DB를 백업한다.
+
 1. **Vercel**: `danyeoolgae-front` 레포를 가져와 배포하고 주소를 확인한다. 이때는 API가 없어 로그인되지 않는다.
 2. **AWS**: 서울 리전(`ap-northeast-2`)의 CloudFormation에서 `infra/deploy/aws.yml`을 올려 스택을 만든다. `FrontUrl`에 1의 주소를 끝의 `/` 없이 넣는다. 도메인이 없으면 `ApiDomain`은 비운다(`<IP>.sslip.io`를 쓴다).
 3. **GitHub**: `danyeoolgae` → Settings → Secrets and variables → Actions → **Variables**에 스택의 Outputs 값을 넣는다.
