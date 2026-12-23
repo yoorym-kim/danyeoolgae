@@ -83,6 +83,23 @@ def test_V003_학습하고_저장한_지점부터_이어서_학습한다(tmp_pat
     assert result["clip"]["confusion"] == saved["clip"]["confusion"]
 
 
+def test_V003_시드를_적지_않으면_13이고_이어서_학습할_때_시드가_다르면_멈춘다(tmp_path):
+    strips = tmp_path / "strips"
+    fake_strips(strips)
+    base = bt.main(train_args(strips, tmp_path / "base"))
+    same = bt.main(train_args(strips, tmp_path / "s13", "--seed", "13"))
+    full = bt.main(train_args(strips, tmp_path / "s17", "--seed", "17"))
+    losses = [[h["train_loss"] for h in s["history"]] for s in (base, same, full)]
+    assert losses[0] == pytest.approx(losses[1], rel=1e-3) and losses[0] != pytest.approx(losses[2], rel=1e-3)
+    assert [json.loads((tmp_path / d / "config.json").read_text(encoding="utf-8"))["seed"] for d in ("base", "s17")] == [13, 17]
+
+    first = str(tmp_path / "s17" / "epoch_01.pt")
+    with pytest.raises(SystemExit):
+        bt.main(train_args(strips, tmp_path / "x", "--resume", first))
+    resumed = bt.main(train_args(strips, tmp_path / "r17", "--seed", "17", "--resume", first))
+    assert resumed["history"][1]["train_loss"] == pytest.approx(full["history"][1]["train_loss"], rel=1e-3)
+
+
 def test_V003_조기_종료(tmp_path):
     fake_strips(tmp_path / "strips")
     state = bt.main(train_args(tmp_path / "strips", tmp_path / "c", "--epochs", "10", "--patience", "1"))

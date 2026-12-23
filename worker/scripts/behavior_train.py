@@ -4,7 +4,7 @@
 1D 합성곱 한 층(커널 3)으로 시간축을 본 뒤 평균해 종별 분류(behavior_classes.py)를 낸다.
 입력은 behavior_prep.py가 만든 띠 이미지(1792x224)와 index.csv다.
 
-  학습: python behavior_train.py train <띠 폴더> <결과 폴더> [--species CAT] [--resume <체크포인트>]
+  학습: python behavior_train.py train <띠 폴더> <결과 폴더> [--species CAT] [--seed N] [--resume <체크포인트>]
   평가: python behavior_train.py eval <띠 폴더> <체크포인트> --split val|test --out <결과.json>
         종은 체크포인트에 적힌 값을 쓴다(적혀 있지 않으면 DOG).
 
@@ -155,7 +155,7 @@ def evaluate(probs, labels, rows, majority, classes=CLASSES):
 
 
 def train(args):
-    seed_all(SEED)
+    seed_all(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if device.type == "cuda" and args.max_gpu_gb:
         total = torch.cuda.get_device_properties(0).total_memory
@@ -179,6 +179,8 @@ def train(args):
         ck = torch.load(args.resume, map_location=device, weights_only=False)
         if ck["config"].get("species", "DOG") != args.species:
             raise SystemExit("체크포인트의 종과 --species가 다릅니다.")
+        if ck["config"].get("seed", SEED) != args.seed:
+            raise SystemExit("체크포인트의 시드와 --seed가 다릅니다.")
         model.load_state_dict(ck["model"])
         opt.load_state_dict(ck["opt"])
         state = ck["state"]
@@ -188,13 +190,13 @@ def train(args):
         print(f"이어서 학습: {state['epoch']}에폭 다음부터", flush=True)
     config = {k: v for k, v in vars(args).items() if k != "func"}
     config |= {"class_weights": dict(zip(classes, weights.tolist())), "train_windows": len(tr_rows),
-               "val_windows": len(va_rows), "seed": SEED, "device": str(device)}
+               "val_windows": len(va_rows), "device": str(device)}
     with open(os.path.join(args.out, "config.json"), "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=1)
 
     while state["epoch"] < args.epochs and state["bad_epochs"] < args.patience:
         epoch = state["epoch"] + 1
-        tr_dl.generator.manual_seed(SEED + epoch)  # 섞는 순서·반전이 에폭 번호로 정해져, 이어서 학습해도 같다
+        tr_dl.generator.manual_seed(args.seed + epoch)  # 섞는 순서·반전이 에폭 번호로 정해져, 이어서 학습해도 같다
         model.train()
         start, losses = time.time(), []
         for step, (x, y) in enumerate(tr_dl, 1):
@@ -270,6 +272,7 @@ def main(argv=None):
     t.add_argument("--lr", type=float, default=1e-4)
     t.add_argument("--workers", type=int, default=8)
     t.add_argument("--limit", type=int, help="split마다 클립 N개만(짧은 시험용)")
+    t.add_argument("--seed", type=int, default=SEED, help="가중치 초기값·섞는 순서·반전의 시드(--limit의 표본은 그대로)")
     t.add_argument("--max-gpu-gb", type=float, default=20.0)
     t.add_argument("--log-every", type=int, default=100)
     t.add_argument("--no-pretrained", action="store_true", help="사전학습 가중치 없이(테스트용)")
