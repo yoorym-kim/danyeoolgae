@@ -15,7 +15,7 @@ from .detector import Box
 SEGMENT_SEC = 2          # 상태를 정하는 단위(행동 분류 모델의 구간 길이와 같다)
 STEP = 0.03              # 이보다 작은 위치 변화는 박스 떨림으로 보고 이동에 넣지 않는다
 MOVING = 0.05            # 한 구간에서 이만큼 움직이면 이동
-FILL_GAP_SEC = 60        # 제자리에서 이만큼까지 놓친 것은 계속 있던 것으로 본다(웅크려 자는 개는 자주 놓친다)
+FILL_GAP_SEC = 60        # 제자리에서 이만큼까지 놓친 것은 계속 있던 것으로 본다(웅크려 자는 아이는 자주 놓친다)
 FILL_DISTANCE = 0.08
 PACING_WINDOW = 15       # 서성임을 보는 폭(구간 수, 30초)
 PACING_MOVING_RATIO = 0.6
@@ -39,7 +39,7 @@ def zone_of(p: Point, zones: list[dict]) -> str | None:
     return next((z["name"] for z in zones if in_polygon(p, z["polygon"])), None)
 
 
-def single_dog(frames: list[tuple[float, list[Box]]]) -> dict[int, list[tuple[float, Box]]]:
+def single_pet(frames: list[tuple[float, list[Box]]]) -> dict[int, list[tuple[float, Box]]]:
     """한 마리 세션: 추적 번호가 끊겨도 한 아이로 잇는다. 한 화면에 둘 이상 잡히면 신뢰도가 높은 것을 쓴다."""
     return {1: [(t, max(boxes, key=lambda b: b.conf)) for t, boxes in frames if boxes]}
 
@@ -51,6 +51,11 @@ def by_track(frames: list[tuple[float, list[Box]]]) -> dict[int, list[tuple[floa
         for b in boxes:
             tracks[b.track_id].append((t, b))
     return dict(tracks)
+
+
+def species_of(seen: list[tuple[float, Box]]) -> str:
+    """트랙의 종. 프레임마다 다르게 잡히면 많이 나온 쪽으로 본다."""
+    return Counter(b.species for _, b in seen).most_common(1)[0][0]
 
 
 def positions(seen: list[tuple[float, Box]], duration: int) -> list[Point | None]:
@@ -99,6 +104,7 @@ def summarize_track(track_id: int, seen: list[tuple[float, Box]], zones: list[di
     path = positions(seen, duration)
     if sum(p is not None for p in path) < MIN_TRACK_SEC:
         return None
+    species = species_of(seen)
     dist, turns = movement(path)
     zone_by_sec = [zone_of(p, zones) if p else None for p in path]
     segs = [range(i, min(i + SEGMENT_SEC, duration)) for i in range(0, duration, SEGMENT_SEC)]
@@ -106,7 +112,7 @@ def summarize_track(track_id: int, seen: list[tuple[float, Box]], zones: list[di
     moving = [visible[i] and sum(dist[s] for s in seg) >= MOVING for i, seg in enumerate(segs)]
     turned = [sum(turns[s] for s in seg) for seg in segs]
 
-    labels: list[str | None] = [None if not v else "WALKING" if m else _still_label(i, probs) for i, (v, m) in enumerate(zip(visible, moving))]
+    labels: list[str | None] = [None if not v else "WALKING" if m else _still_label(i, probs, species) for i, (v, m) in enumerate(zip(visible, moving))]
     labels = _smooth(labels)
     for i in range(len(segs) - PACING_WINDOW + 1):
         w = range(i, i + PACING_WINDOW)
@@ -141,7 +147,7 @@ def summarize(duration_sec: float, frames: list[tuple[float, list[Box]]], zones:
     """behavior: {트랙 번호: {구간 번호: 행동 분류 확률}}. 없으면 움직임으로만 나눈다."""
     duration = max(1, round(duration_sec))
     tracks, events, places = [], [], []
-    for track_id, seen in sorted((single_dog if pet_count == 1 else by_track)(frames).items()):
+    for track_id, seen in sorted((single_pet if pet_count == 1 else by_track)(frames).items()):
         one = summarize_track(track_id, seen, zones, duration, (behavior or {}).get(track_id, {}))
         if one:
             tracks.append(one[0])
@@ -150,10 +156,10 @@ def summarize(duration_sec: float, frames: list[tuple[float, list[Box]]], zones:
     return {"durationSec": duration, "tracks": tracks, "events": events, "placeStats": places}
 
 
-def _still_label(i: int, probs: dict[int, list[float]]) -> str:
+def _still_label(i: int, probs: dict[int, list[float]], species: str) -> str:
     """앞뒤 두 구간까지 확률을 평균해 정한다. 학습 평가에서도 구간 하나보다 여러 구간의 평균이 정확했다."""
     near = [probs[k] for k in range(i - 2, i + 3) if k in probs]
-    return (near and posture([sum(c) / len(near) for c in zip(*near)])) or "STILL"
+    return (near and posture([sum(c) / len(near) for c in zip(*near)], species)) or "STILL"
 
 
 def _smooth(labels: list[str | None]) -> list[str | None]:

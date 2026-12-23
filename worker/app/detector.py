@@ -1,21 +1,22 @@
-"""V002 영상에서 개를 찾아 추적한다(Ultralytics YOLO + ByteTrack). 모델·영상 라이브러리는 실제로 분석할 때만 불러온다."""
+"""V002 영상에서 반려동물을 찾아 추적한다(Ultralytics YOLO + ByteTrack). 모델·영상 라이브러리는 실제로 분석할 때만 불러온다."""
 import os
 from dataclasses import dataclass
 
 SAMPLE_FPS = 5           # 초당 볼 프레임 수. 추적이 이어질 만큼 촘촘하고, 긴 영상도 처리할 만큼 성기게
-DOG_CLASS = 16           # COCO 클래스 번호
+SPECIES_CLASS = {"DOG": 16, "CAT": 15}  # COCO 클래스 번호
 WEIGHTS = os.environ.get("YOLO_WEIGHTS", "yolo11s.pt")
 
 
 @dataclass(frozen=True)
 class Box:
-    """한 순간의 개 한 마리. 좌표는 화면 크기를 1로 정규화한다."""
+    """한 순간의 한 마리. 좌표는 화면 크기를 1로 정규화한다."""
     track_id: int
     conf: float
     x1: float
     y1: float
     x2: float
     y2: float
+    species: str = "DOG"
 
     @property
     def foot(self) -> tuple[float, float]:
@@ -23,11 +24,13 @@ class Box:
         return (self.x1 + self.x2) / 2, self.y2
 
 
-def track_dogs(video_path: str, on_progress=lambda v: None, on_frame=lambda t, frame, boxes: None):
-    """프레임마다 on_frame(시각, 이미지, 박스)을 부르고, (영상 길이(초), [(시각(초), [Box])])를 돌려준다. 개가 없는 프레임도 빈 목록으로 남긴다."""
+def track_pets(video_path: str, on_progress=lambda v: None, on_frame=lambda t, frame, boxes: None, species=("DOG",)):
+    """프레임마다 on_frame(시각, 이미지, 박스)을 부르고, (영상 길이(초), [(시각(초), [Box])])를 돌려준다.
+    세션에 등록한 종만 찾고, 없는 프레임도 빈 목록으로 남긴다."""
     import cv2
     from ultralytics import YOLO
 
+    classes = [SPECIES_CLASS[s] for s in species]
     model = YOLO(WEIGHTS)
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():
@@ -46,7 +49,7 @@ def track_dogs(video_path: str, on_progress=lambda v: None, on_frame=lambda t, f
             ok, frame = cap.retrieve()
             if not ok:
                 continue
-            boxes = _boxes(model.track(frame, persist=True, classes=[DOG_CLASS], tracker="bytetrack.yaml", verbose=False)[0])
+            boxes = _boxes(model.track(frame, persist=True, classes=classes, tracker="bytetrack.yaml", verbose=False)[0])
             frames.append((t, boxes))
             on_frame(t, frame, boxes)
             if total > 0:
@@ -61,8 +64,9 @@ def track_dogs(video_path: str, on_progress=lambda v: None, on_frame=lambda t, f
 def _boxes(result) -> list[Box]:
     if result.boxes is None or result.boxes.id is None:
         return []
-    return [Box(int(i), float(c), *map(float, xy)) for i, c, xy in
-            zip(result.boxes.id.tolist(), result.boxes.conf.tolist(), result.boxes.xyxyn.tolist())]
+    names = {number: name for name, number in SPECIES_CLASS.items()}
+    return [Box(int(i), float(c), *map(float, xy), names[int(k)]) for i, c, xy, k in
+            zip(result.boxes.id.tolist(), result.boxes.conf.tolist(), result.boxes.xyxyn.tolist(), result.boxes.cls.tolist())]
 
 
 def capture(video_path: str, shots: dict[str, tuple[float, Box | None]]) -> dict[str, bytes]:

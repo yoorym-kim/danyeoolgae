@@ -4,6 +4,9 @@ import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.MetricsService;
 import com.danyeoolgae.service.NotificationService;
+import com.danyeoolgae.entity.Pet;
+import com.danyeoolgae.entity.SessionPet;
+import com.danyeoolgae.repository.PetRepository;
 import com.danyeoolgae.repository.SessionPetRepository;
 import com.danyeoolgae.repository.ZoneRepository;
 import com.danyeoolgae.entity.Zone;
@@ -41,12 +44,13 @@ public class WorkerInternalController {
     private final MetricsService metrics;
     private final NotificationService notifications;
     private final SessionPetRepository sessionPets;
+    private final PetRepository pets;
     private final ZoneRepository zones;
     private final HouseholdRepository households;
     private final byte[] token;
 
     public WorkerInternalController(SessionRepository sessions, AnalysisResultRepository results, ObjectMapper om, MetricsService metrics,
-                                    NotificationService notifications, SessionPetRepository sessionPets, ZoneRepository zones, HouseholdRepository households,
+                                    NotificationService notifications, SessionPetRepository sessionPets, PetRepository pets, ZoneRepository zones, HouseholdRepository households,
                                     @Value("${app.worker.token}") String token) {
         this.sessions = sessions;
         this.results = results;
@@ -54,6 +58,7 @@ public class WorkerInternalController {
         this.metrics = metrics;
         this.notifications = notifications;
         this.sessionPets = sessionPets;
+        this.pets = pets;
         this.zones = zones;
         this.households = households;
         this.token = token.getBytes(StandardCharsets.UTF_8);
@@ -63,8 +68,8 @@ public class WorkerInternalController {
     public record ResultRequest(@NotBlank String idempotencyKey, @NotBlank String modelVersion, @NotNull @Min(1) Integer durationSec,
                                 JsonNode tracks, JsonNode events, JsonNode placeStats) {}
     public record WorkerZone(String name, JsonNode polygon) {}
-    /** 워커가 분석에 쓰는 값. 구역은 등록한 순서이고 좌표는 0~1로 정규화돼 있다. */
-    public record StartResponse(Long sessionId, SessionStatus status, int petCount, java.util.List<WorkerZone> zones) {}
+    /** 워커가 분석에 쓰는 값. 종은 겹치지 않게 이름순으로 준다. 구역은 등록한 순서이고 좌표는 0~1로 정규화돼 있다. */
+    public record StartResponse(Long sessionId, SessionStatus status, int petCount, java.util.List<String> species, java.util.List<WorkerZone> zones) {}
     public record FailureRequest(@NotBlank String reason, @NotNull @Min(1) Integer attempt) {}
 
     @PostMapping("/analysis-start")
@@ -78,8 +83,9 @@ public class WorkerInternalController {
             s.moveTo(SessionStatus.ANALYZING);
             s.setProgress(0.0);
         }
-        int petCount = sessionPets.findBySessionIdIn(java.util.List.of(s.getId())).size();
-        return ApiResponse.ok(new StartResponse(s.getId(), s.getStatus(), petCount,
+        var petIds = sessionPets.findBySessionIdIn(java.util.List.of(s.getId())).stream().map(SessionPet::getPetId).toList();
+        var species = pets.findAllById(petIds).stream().map(Pet::getSpecies).distinct().sorted().toList();
+        return ApiResponse.ok(new StartResponse(s.getId(), s.getStatus(), petIds.size(), species,
             zones.findBySceneIdOrderByIdAsc(s.getSceneId()).stream().map(this::toWorkerZone).toList()));
     }
 

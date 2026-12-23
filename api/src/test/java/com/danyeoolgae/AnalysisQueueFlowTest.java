@@ -7,6 +7,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.danyeoolgae.infra.queue.FakeAnalysisQueue;
 import com.danyeoolgae.global.scheduler.OutboxPublisher;
 import com.danyeoolgae.infra.storage.FakeVideoStorage;
+import com.danyeoolgae.entity.Pet;
+import com.danyeoolgae.entity.SessionPet;
+import com.danyeoolgae.repository.PetRepository;
+import com.danyeoolgae.repository.SessionPetRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Assertions;
@@ -27,6 +31,8 @@ class AnalysisQueueFlowTest {
     @Autowired ObjectMapper om;
     @Autowired OutboxPublisher publisher;
     @Autowired FakeAnalysisQueue queue;
+    @Autowired PetRepository pets;
+    @Autowired SessionPetRepository sessionPets;
 
     private JsonNode body(ResultActions a) throws Exception { return om.readTree(a.andReturn().getResponse().getContentAsString()); }
 
@@ -68,7 +74,8 @@ class AnalysisQueueFlowTest {
         String api = "/api/v1/internal/sessions/" + sid;
         mvc.perform(post(api + "/analysis-start")).andExpect(status().isUnauthorized());
         internal(post(api + "/analysis-start"), "").andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ANALYZING"))
-            .andExpect(jsonPath("$.data.petCount").value(1)).andExpect(jsonPath("$.data.zones[0].name").value("현관"))
+            .andExpect(jsonPath("$.data.petCount").value(1)).andExpect(jsonPath("$.data.species.length()").value(1))
+            .andExpect(jsonPath("$.data.species[0]").value("DOG")).andExpect(jsonPath("$.data.zones[0].name").value("현관"))
             .andExpect(jsonPath("$.data.zones[0].polygon[1][0]").value(0.3)); // Z002 워커가 구역 체류를 계산할 좌표
         internal(post(api + "/analysis-start"), "").andExpect(status().isOk()); // 멱등
         internal(put(api + "/progress"), "{\"progress\":0.4}").andExpect(status().isOk());
@@ -81,6 +88,25 @@ class AnalysisQueueFlowTest {
         internal(post(api + "/analysis-result"), res).andExpect(status().isOk()).andExpect(jsonPath("$.data.duplicate").value(true));
         mvc.perform(get("/api/v1/sessions/" + sid).header("Authorization", "Bearer " + t))
             .andExpect(jsonPath("$.data.modelVersion").value("v1")).andExpect(jsonPath("$.data.progress").value(1.0));
+    }
+
+    /** V002 등록 화면은 아직 강아지만 받으므로 고양이는 DB에 직접 넣는다. */
+    @Test
+    void workerReceivesSpeciesOfMixedSession() throws Exception {
+        mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"email\":\"q3@example.com\",\"password\":\"Passw0rd!\",\"nickname\":\"준호\"}"));
+        String t = body(mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"email\":\"q3@example.com\",\"password\":\"Passw0rd!\"}"))).at("/data/accessToken").asText();
+        long sid = endedSession(t);
+        long household = pets.findById(sessionPets.findBySessionIdIn(java.util.List.of(sid)).get(0).getPetId()).orElseThrow().getHouseholdId();
+        for (String name : new String[] {"나비", "치즈"}) {
+            Pet cat = pets.save(new Pet(household, name, "CAT", null, null, null, null, null));
+            sessionPets.save(new SessionPet(sid, cat.getId()));
+        }
+        internal(post("/api/v1/internal/sessions/" + sid + "/analysis-start"), "").andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.petCount").value(3)).andExpect(jsonPath("$.data.species.length()").value(2))
+            .andExpect(jsonPath("$.data.species[0]").value("CAT")).andExpect(jsonPath("$.data.species[1]").value("DOG"));
+        call(t, "/api/v1/pets", "{\"name\":\"나비\",\"species\":\"CAT\"}").andExpect(status().isBadRequest());
     }
 
     @Test

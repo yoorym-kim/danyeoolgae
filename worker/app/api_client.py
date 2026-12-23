@@ -40,7 +40,7 @@ class ApiClient:
         return f"{self.base}/api/v1/internal/sessions/{session_id}/{path}"
 
     def start(self, session_id: int) -> dict:
-        """분석에 필요한 구역 좌표(zones)와 마릿수(petCount)를 받는다."""
+        """분석에 필요한 구역 좌표(zones), 마릿수(petCount), 종(species)을 받는다."""
         return self._post(session_id, "analysis-start", 30).json()["data"]
 
     def progress(self, session_id: int, value: float) -> None:

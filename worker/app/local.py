@@ -27,7 +27,7 @@ def main(session_id: str, video: str) -> bool:
 
     api = ApiClient(BASE, os.environ.get("WORKER_API_TOKEN", "local-worker-token"))
     return handle_message(json.dumps({"sessionId": session_id, "objectKey": os.path.basename(video)}), 1, api, copy, upload,
-                          analyzer.analyze, analyzer.MODEL_VERSION)
+                          analyzer.analyze, analyzer.model_version)
 
 
 if __name__ == "__main__":

@@ -1,15 +1,18 @@
 """V003 2초 구간의 행동 분류(ResNet18 + 1D 합성곱). 구조와 입력은 scripts/behavior_train.py, behavior_prep.py와 같아야 한다.
 
-가중치는 레포에 없다. BEHAVIOR_WEIGHTS에 best.pt 경로를 주면 쓰고, 없으면 움직임으로만 상태를 나눈다.
+가중치는 레포에 없다. 종마다 best.pt 경로를 환경 변수로 주면 쓰고, 없는 종은 움직임으로만 상태를 나눈다.
 """
 import os
 
-CLASSES = ["걷기·뛰기", "눕기", "앉기", "돌기", "긁기", "기타"]
+CLASSES = {
+    "DOG": ["걷기·뛰기", "눕기", "앉기", "돌기", "긁기", "기타"],
+    "CAT": ["걷기·뛰기", "눕기", "앉기", "그루밍", "기타"],
+}
 FRAMES, SIZE, MARGIN = 8, 224, 0.15
-WEIGHTS = os.environ.get("BEHAVIOR_WEIGHTS")
+WEIGHTS = {"DOG": os.environ.get("BEHAVIOR_WEIGHTS"), "CAT": os.environ.get("BEHAVIOR_WEIGHTS_CAT")}
 
 
-def build_model():
+def build_model(class_count: int):
     import torch.nn as nn
     import torchvision
 
@@ -19,7 +22,7 @@ def build_model():
             self.backbone = torchvision.models.resnet18(weights=None)
             self.backbone.fc = nn.Identity()
             self.temporal = nn.Sequential(nn.Conv1d(512, 256, 3, padding=1), nn.ReLU(), nn.Dropout(0.3))
-            self.head = nn.Linear(256, len(CLASSES))
+            self.head = nn.Linear(256, class_count)
 
         def forward(self, x):  # (B, 8, 3, 224, 224)
             b, t = x.shape[:2]
@@ -45,11 +48,11 @@ def pick(times: list[float], n: int = FRAMES) -> list[int]:
 
 
 class BehaviorClassifier:
-    def __init__(self, weights: str):
+    def __init__(self, weights: str, species: str = "DOG"):
         import torch
         self.torch = torch
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.model = build_model()
+        self.model = build_model(len(CLASSES[species]))
         self.model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=True)["model"])
         self.model.to(self.device).eval()
 
@@ -71,6 +74,7 @@ class BehaviorClassifier:
         return out[0].float().softmax(-1).cpu().tolist()
 
 
-def posture(probs: list[float]) -> str | None:
-    """쓸 수 있는 자세만 돌려준다. 기타·걷기는 자세를 알 수 없고, 돌기·긁기는 정밀도가 낮아 쓰지 않는다(이슈 #12)."""
-    return {"눕기": "LYING", "앉기": "SITTING"}.get(CLASSES[max(range(len(probs)), key=probs.__getitem__)])
+def posture(probs: list[float], species: str = "DOG") -> str | None:
+    """쓸 수 있는 자세만 돌려준다. 기타·걷기는 자세를 알 수 없고, 돌기·긁기는 정밀도가 낮아 쓰지 않는다(이슈 #12).
+    고양이의 그루밍은 앉거나 누워서 해 자세를 정할 수 없다."""
+    return {"눕기": "LYING", "앉기": "SITTING"}.get(CLASSES[species][max(range(len(probs)), key=probs.__getitem__)])
