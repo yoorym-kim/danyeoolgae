@@ -14,11 +14,11 @@ ALL_FRAMES = list(range(0, 300, 6))  # 0~294번, 약 10초
 ms = lambda n: n * 1000 // 30
 
 
-def make(root, split, clips):
+def make(root, split, clips, species="DOG"):
     """clips: (폴더, 클립, 프로필 dict, 라벨 프레임, 있는 프레임, 박스 없는 프레임)"""
-    folder = root / split / "DOG"
+    folder = root / split / species
     folder.mkdir(parents=True)
-    by_folder = {f: [] for f in bd.CLASSES}
+    by_folder = {f: [] for f in bd.FOLDERS[species]}
     for c in clips:
         by_folder[c[0]].append(c)
     for name, items in by_folder.items():
@@ -99,3 +99,28 @@ def test_V003_한_묶음이_너무_커서_비율이_깨지면_멈춘다(tmp_path
     rows, *_, problems, _, _ = bd.build(tmp_path / "data", tmp_path / "lists")
     assert rows is None and problems and problems[0].startswith("걷기·뛰기")
     assert not (tmp_path / "lists").exists()
+
+
+def test_V003_고양이는_고양이_폴더와_분류로_만들고_구간을_더_쓸_수_있다(tmp_path):
+    long = list(range(0, 900, 6))  # 약 30초, 2초 구간 14개
+    train = [("GROOMING", "g", dog(1), long, long, set()), ("GETDOWN", "d", dog(2), ALL_FRAMES, TRAIN_FRAMES, set())]
+    val = [(f, f"v{i}{f}", dog(i), ALL_FRAMES, ALL_FRAMES, set()) for i in range(4)
+           for f in ("WALKRUN", "LYING", "SITDOWN", "GROOMING", "ARCH")]
+    make(tmp_path / "data", "Training", train, "CAT")
+    make(tmp_path / "data", "Validation", val, "CAT")
+
+    one, *_ = bd.build(tmp_path / "data", tmp_path / "one", species="CAT")
+    rows, stats, *_, profiles, clips = bd.build(tmp_path / "data", tmp_path / "three", species="CAT", train_windows=3)
+    tr = read(tmp_path / "three", "train")
+
+    assert [r["clip"] for r in one if r["split"] == "train"].count("g") == 1
+    starts = [int(r["window_start_ms"]) for r in tr if r["clip"] == "g"]
+    assert len(starts) == 3 and starts == sorted(starts) and starts[-1] - starts[0] > 15000  # 클립 전체에서 고르게
+    assert [r["class"] for r in tr if r["clip"] == "d"] == ["눕기"]
+    text = bd.report(rows, stats, profiles, clips, "CAT", 3)
+    assert "## 5개 분류별" in text and "| 그루밍 |" in text and "긁기" not in text
+
+
+def test_V003_모든_폴더가_그_종의_분류로_묶인다():
+    for species, folders in bd.FOLDERS.items():
+        assert set(folders.values()) == set(bd.ORDER[species])

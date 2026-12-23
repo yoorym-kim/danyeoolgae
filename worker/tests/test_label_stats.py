@@ -36,6 +36,9 @@ def test_V003_압축을_풀지_않고_라벨을_집계한다(tmp_path):
     assert "| DOG | 앉기 | 2 | 66.7% |" in text
     assert "| DOG | 유 | 1 | 33.3% |" in text
     assert "JSONDecodeError 1" in text
+    assert "## 종 × 폴더 × 행동" in text
+    assert "| DOG | DOG | 앉기 | 2 | 66.7% |" in text  # 폴더는 zip 이름에서 온다
+    assert "| DOG | (없음) | 걷거나 뜀 | 1 | 33.3% |" in text
     assert "분할 파일" in text and "열 수 없음: BadZipFile" in text
     assert "`metadata.inspect.abnormalAction`" in text
     assert "77123" not in text  # 개별 라벨 값은 나오지 않는다

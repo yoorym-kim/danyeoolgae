@@ -7,7 +7,7 @@ build_dataset.py가 만든 목록(train/val/test.csv)의 2초 구간마다
 
 원본 zip은 읽기만 한다. 영역이 화면 밖으로 나가면 검은색으로 채운다(늘이거나 줄이지 않음).
 
-  python behavior_prep.py <raw 폴더> <목록 폴더> <저장 폴더> [--workers 8] [--limit N]
+  python behavior_prep.py <raw 폴더> <목록 폴더> <저장 폴더> [--species CAT] [--workers 8] [--limit N]
 """
 import argparse
 import csv
@@ -21,6 +21,8 @@ from collections import Counter, defaultdict
 from multiprocessing import Pool
 
 from PIL import Image
+
+from behavior_classes import add_species
 
 FRAMES = 8
 SIZE = 224
@@ -64,11 +66,11 @@ def out_path(out_dir, row):
 
 def work(job):
     """한 (원본 폴더, 행동) 묶음의 구간을 처리한다. 결과: (만든 수, 건너뛴 수, 필러박스 클립 집합, 오류 수)"""
-    raw, split_dir, folder, rows, out_dir = job
+    raw, species, split_dir, folder, rows, out_dir = job
     made = skipped = errors = 0
     barred = set()
-    lab = zipfile.ZipFile(os.path.join(raw, split_dir, "DOG", f"[라벨]{folder}.zip"))
-    src = zipfile.ZipFile(os.path.join(raw, split_dir, "DOG", f"[원천]{folder}.zip"))
+    lab = zipfile.ZipFile(os.path.join(raw, split_dir, species, f"[라벨]{folder}.zip"))
+    src = zipfile.ZipFile(os.path.join(raw, split_dir, species, f"[원천]{folder}.zip"))
     members = {}
     for name in src.namelist():
         m = FRAME.search(name)
@@ -128,12 +130,12 @@ def read_lists(lists_dir, limit=None):
     return rows
 
 
-def prepare(raw, lists_dir, out_dir, workers=8, limit=None):
+def prepare(raw, lists_dir, out_dir, workers=8, limit=None, species="DOG"):
     rows = read_lists(lists_dir, limit)
     groups = defaultdict(list)
     for r in rows:
         groups[SPLIT_DIR[r["split"]], r["folder"]].append(r)
-    jobs = [(raw, s, f, sorted(g, key=lambda r: r["clip"]), out_dir) for (s, f), g in sorted(groups.items())]
+    jobs = [(raw, species, s, f, sorted(g, key=lambda r: r["clip"]), out_dir) for (s, f), g in sorted(groups.items())]
     total, barred = Counter(), set()
     pool = Pool(workers) if workers > 1 else None
     with pool or _Serial():
@@ -163,8 +165,9 @@ def main():
     parser.add_argument("out")
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--limit", type=int, help="split마다 클립 N개만(짧은 시험용)")
+    add_species(parser)
     args = parser.parse_args()
-    total, _ = prepare(args.raw, args.lists, args.out, args.workers, args.limit)
+    total, _ = prepare(args.raw, args.lists, args.out, args.workers, args.limit, args.species)
     sys.exit(1 if total["errors"] else 0)
 
 
