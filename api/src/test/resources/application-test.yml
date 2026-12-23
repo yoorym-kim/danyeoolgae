@@ -5,5 +5,7 @@ app:
     type: fake
   queue:
     type: fake
+  ai:
+    type: fake
   worker:
     token: test-worker-token

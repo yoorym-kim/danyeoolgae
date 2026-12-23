@@ -32,6 +32,7 @@ dependencies {
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
         exclude group: 'software.amazon.awssdk', module: 'apache-client'
     }
+    implementation 'com.anthropic:anthropic-java:3.24.0'
     runtimeOnly 'software.amazon.awssdk:url-connection-client:2.28.29'
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'com.h2database:h2'

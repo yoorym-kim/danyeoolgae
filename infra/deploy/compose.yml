@@ -34,6 +34,8 @@ services:
       S3_BUCKET: ${S3_BUCKET:?}
       SQS_QUEUE_URL: ${SQS_QUEUE_URL:?}
       VIDEO_RETENTION_DAYS: ${VIDEO_RETENTION_DAYS:-30}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/v1/health"]
