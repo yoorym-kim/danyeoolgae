@@ -27,7 +27,7 @@
 - 작업 순서: `git switch main` → `git pull` → `git switch -c feat/기능명` → 커밋 → 푸시 → PR → 레포 주인이 확인하고 머지. PR 본문에 관련 이슈 번호(`#12`)와 요구사항 ID를 적는다.
 - 비밀 값(`.env`, `*.key`)은 절대 커밋하지 않는다. 새 환경 변수는 `.env.example`에 키만 추가한다.
 - 세션 상태 전이는 `PLANNED → ACTIVE → ENDED → ANALYZING → ANALYZED`(+`FAILED`)만 허용한다. 워커 결과는 멱등 키로 중복을 막는다.
-- 강아지를 먼저 완성하고 고양이는 MVP 다음의 필수 확장이다(이슈 26). 고양이 코드를 미리 만들지 않되 아래를 지킨다.
+- 강아지를 먼저 완성하고 고양이는 MVP 다음의 필수 확장이다(이슈 26). 학습 스크립트는 있지만 서비스 코드는 강아지 분석을 검증한 뒤 만든다. 그 전에도 아래를 지킨다.
   - 새 테이블·API·응답 필드 이름에 `dog`를 넣지 않는다(`pet`, `species`를 쓴다).
   - 종에 따라 달라지는 값은 지금 있는 곳에만 둔다: 탐지 클래스 `worker/app/detector.py`, 행동 분류 `worker/app/behavior.py`, 안정·불안 규칙 `MetricsCalculator`, 일반 기준값·가중치 `AnxietyScorer`.
   - 워커 결과 형식은 필드나 라벨을 더하는 방식으로만 바꾼다.
