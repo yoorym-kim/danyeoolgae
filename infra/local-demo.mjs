@@ -36,7 +36,7 @@ function scene({ label, startSec, zone }) {
   const lying = label === 'LYING' || label === 'SITTING'
   const [x, y] = zone === '러그' ? [430, 285] : [150, lying ? 275 : 235]
   const time = `${String(Math.floor(startSec / 60)).padStart(2, '0')}:${String(startSec % 60).padStart(2, '0')}`
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#e9dff1"/><rect y="250" width="640" height="110" fill="#d6c8e6"/>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#e9dff1"/><rect y="250" width="640" height="110" fill="#d6c8e6"/>
 <rect x="50" y="50" width="130" height="215" rx="6" fill="#6d435a"/><circle cx="160" cy="160" r="6" fill="#ffe6e8"/><ellipse cx="430" cy="310" rx="150" ry="28" fill="#ff6978" opacity=".55"/>
 <g transform="translate(${x} ${y})" fill="#f3dcc0"><ellipse cx="0" cy="${lying ? 8 : 0}" rx="58" ry="${lying ? 20 : 26}"/><circle cx="-56" cy="${lying ? 0 : -24}" r="24"/><path d="M-72 ${lying ? -14 : -38}l4-26 18 16zM52 ${lying ? 4 : -8}q26-10 24-30" stroke="#d9ad7c" stroke-width="8" stroke-linecap="round" fill="#d9ad7c"/>
 ${lying ? '' : '<path d="M-36 18v38M-14 22v36M20 22v36M42 16v40" stroke="#f3dcc0" stroke-width="13" stroke-linecap="round"/>'}<circle cx="-64" cy="${lying ? -3 : -27}" r="4" fill="#340068"/></g>

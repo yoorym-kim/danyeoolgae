@@ -84,8 +84,10 @@ public class WorkerInternalController {
         }
         var petIds = sessionPets.findBySessionIdIn(java.util.List.of(s.getId())).stream().map(SessionPet::getPetId).toList();
         var species = pets.findAllById(petIds).stream().map(Pet::getSpecies).distinct().sorted().toList();
+        var used = zones.forAnalysis(s.getZonesJson(), s.getSceneId());
+        if (s.getZonesJson() == null) s.setZonesJson(zones.snapshot(used)); // 나중에 장면의 구역을 바꿔도 리포트는 분석에 쓴 구역을 보여 준다
         return ApiResponse.ok(new StartResponse(s.getId(), s.getStatus(), petIds.size(), species,
-            zones.forAnalysis(s.getZonesJson(), s.getSceneId()).stream().map(z -> new WorkerZone(z.name(), z.polygon())).toList()));
+            used.stream().map(z -> new WorkerZone(z.name(), z.polygon())).toList()));
     }
 
     @PutMapping("/progress")
