@@ -51,7 +51,7 @@
 | S3 | 공개 차단, 저장 암호화(SSE-S3), HTTPS가 아닌 요청 거절. 버전 관리를 켜지 않아 지운 영상이 이전 버전으로 남지 않는다 |
 | IAM | 서버, 배포, 워커 권한을 나눈다. 워커는 `sessions/`를 읽고 캡처(jpg)만 쓴다 |
 | 서버 | 여는 포트는 80, 443뿐이고 접속은 Session Manager. DB는 밖으로 열지 않는다 |
-| 화면 | 보안 헤더는 `danyeoolgae-front`의 `vercel.json`. API 주소가 정해지면 `connect-src`의 `https:`를 API와 S3 주소로 좁힌다 |
+| 화면 | 보안 헤더는 `danyeoolgae-front`의 `vercel.json`. 연결할 수 있는 주소를 API와 S3 버킷으로 제한하므로, 둘 중 하나가 바뀌면 함께 고친다 |
 
 추가 요금이 드는 WAF, KMS 고객 관리형 키, Secrets Manager는 쓰지 않는다. AWS 계정에서 누가 무엇을 했는지는 CloudTrail 이벤트 기록(최근 90일)에서 본다.
 
