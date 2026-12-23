@@ -7,10 +7,8 @@ plugins {
 group = 'com.danyeoolgae'
 version = '0.0.1'
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-}
+// CI, 배포 이미지, 개발 PC가 모두 JDK 21을 쓴다. 다른 버전으로 Gradle을 실행해도 설치된 21을 찾아 쓴다
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 
 repositories { maven { url 'https://repo1.maven.org/maven2' } }
 
