@@ -113,7 +113,8 @@ class ReportContractTest {
     }
 
     private static String report(String head, String bars, String zoneStay, String otherSec, String comparison, String recommendation) {
-        return "{" + head + ",\"charts\":{\"metrics\":" + bars + ",\"zoneStay\":" + zoneStay + ",\"otherSec\":" + otherSec + "},\"comparison\":" + comparison
+        return "{" + head + ",\"charts\":{\"metrics\":" + bars + ",\"zoneStay\":" + zoneStay + ",\"otherSec\":" + otherSec
+            + ",\"durationSec\":600,\"visibleSec\":" + ("null".equals(otherSec) ? 0 : 600) + "},\"comparison\":" + comparison
             + ",\"recommendations\":[" + recommendation + "],\"disclaimer\":\"기록과 참고 자료이며 전문가 상담을 권고합니다\"}";
     }
 
@@ -204,7 +205,7 @@ class ReportContractTest {
         assertFields(docs, "SummaryMetrics", "calmAfterSec,anxietyOnsetSec,doorZoneRatio,pacingScore");
         assertFields(docs, "SuggestionType", "type");
         assertFields(docs, "SessionReport", "sessionId,petId,grade,anxietyIndex,learning,charts,comparison,recommendations,disclaimer");
-        assertFields(docs, "ReportCharts", "metrics,zoneStay,otherSec");
+        assertFields(docs, "ReportCharts", "metrics,zoneStay,otherSec,durationSec,visibleSec");
         assertFields(docs, "MetricBar", "name,value,baseline");
         assertFields(docs, "ZoneStay", "zone,seconds");
         assertFields(docs, "Comparison", "previousSessionId,anxietyIndexDelta,changes,previous");

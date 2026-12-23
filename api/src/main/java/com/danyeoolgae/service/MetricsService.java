@@ -58,17 +58,18 @@ public class MetricsService {
     public void compute(Session session, Long petId, JsonNode result, int durationSec) {
         if (repo.existsBySessionIdAndPetId(session.getId(), petId)) return;
         Features f = MetricsCalculator.compute(result, durationSec);
+        int visible = MetricsCalculator.visibleSec(result, durationSec);
         String zoneJson = json(f.zoneStaySec());
         if (!MetricsCalculator.hasData(result)) {
             // 행동이 하나도 인식되지 않으면 점수를 꾸며내지 않는다
-            repo.save(new SessionMetrics(session.getId(), petId, f, null, "UNKNOWN", false, null, zoneJson));
+            repo.save(new SessionMetrics(session.getId(), petId, f, visible, null, "UNKNOWN", false, null, zoneJson));
             return;
         }
         List<SessionMetrics> prev = repo.earlier(petId, session.getStartedAt(), session.getId());
         AnxietyScorer.Baseline baseline = AnxietyScorer.baselineOf(prev.stream().map(m -> m.toFeatures(Map.of())).toList());
         boolean learning = baseline == null;
         AnxietyScorer.Score score = AnxietyScorer.score(f, learning ? AnxietyScorer.GENERAL : baseline);
-        repo.save(new SessionMetrics(session.getId(), petId, f, score.index(), score.grade(), learning,
+        repo.save(new SessionMetrics(session.getId(), petId, f, visible, score.index(), score.grade(), learning,
             learning ? null : json(AnxietyScorer.asMap(baseline)), zoneJson));
         if (!learning) {
             // 학습 기간에는 이탈 알림을 보내지 않는다. 가장 크게 벗어난 지표가 기준 이상일 때만 알린다.

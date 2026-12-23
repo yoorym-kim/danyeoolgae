@@ -52,6 +52,12 @@ public final class MetricsCalculator {
         return primaryTrack(result.path("events")) != null;
     }
 
+    /** 분석할 개체가 화면에 보인 시간(초). 워커는 보이는 모든 구간을 STATE로 보낸다. 합친 트랙은 겹칠 수 있어 영상 길이를 넘지 않게 한다. */
+    public static int visibleSec(JsonNode result, int durationSec) {
+        return Math.min(durationSec, eventsOfPrimary(result.path("events")).stream().filter(e -> "STATE".equals(e.path("type").asText()))
+            .mapToInt(e -> e.path("endSec").asInt() - e.path("startSec").asInt()).sum());
+    }
+
     /** 분석할 개체의 이벤트를 시작 시각 순으로. */
     static List<JsonNode> eventsOfPrimary(JsonNode events) {
         Integer track = primaryTrack(events);
