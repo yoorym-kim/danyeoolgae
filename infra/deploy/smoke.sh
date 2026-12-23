@@ -18,6 +18,11 @@ WORKER_API_TOKEN=$(openssl rand -hex 32)
 HTTP_PORT=18080
 HTTPS_PORT=18443
 EOF
+# AWS 이미지 저장소가 거절하면(429) Docker Hub의 같은 공식 이미지를 받아 이름만 맞춘다
+for i in postgres:16 caddy:2-alpine; do
+  docker pull -q "public.ecr.aws/docker/library/$i" || { docker pull -q "$i" && docker tag "$i" "public.ecr.aws/docker/library/$i"; }
+done
+
 release() { mkdir -p "$ROOT/$1" && cp "$here/compose.yml" "$ROOT/$1/" && bash "$here/deploy.sh" "$ROOT/$1" "$2"; }
 healthy() { curl -kfsS --retry 10 --retry-delay 2 --retry-all-errors https://localhost:18443/api/v1/health; echo; }
 
