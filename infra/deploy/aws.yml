@@ -225,6 +225,7 @@ Resources:
         BudgetType: COST
         TimeUnit: MONTHLY
         BudgetLimit: { Amount: !Ref MonthlyBudgetUsd, Unit: USD }
+        CostTypes: { IncludeCredit: false, IncludeRefund: false }  # 크레딧으로 내는 동안에도 실제 사용액으로 알린다
       NotificationsWithSubscribers:
         - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
           Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
