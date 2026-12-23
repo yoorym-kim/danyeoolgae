@@ -5,6 +5,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(mktemp -d)
 export ROOT
+# GitHub 실행 서버의 443 포트가 이미 쓰이고 있을 때가 있어 검사에서만 다른 포트를 연다
 cat > "$ROOT/.env" <<EOF
 API_DOMAIN=localhost
 APP_PUBLIC_URL=https://front.example
@@ -14,14 +15,16 @@ SQS_QUEUE_URL=https://sqs.ap-northeast-2.amazonaws.com/000000000000/smoke
 DB_PASSWORD=$(openssl rand -hex 24)
 JWT_SECRET=$(openssl rand -hex 48)
 WORKER_API_TOKEN=$(openssl rand -hex 32)
+HTTP_PORT=18080
+HTTPS_PORT=18443
 EOF
 release() { mkdir -p "$ROOT/$1" && cp "$here/compose.yml" "$ROOT/$1/" && bash "$here/deploy.sh" "$ROOT/$1" "$2"; }
-healthy() { curl -kfsS --retry 10 --retry-delay 2 --retry-all-errors https://localhost/api/v1/health; echo; }
+healthy() { curl -kfsS --retry 10 --retry-delay 2 --retry-all-errors https://localhost:18443/api/v1/health; echo; }
 
 release good "$1"
 healthy
-curl -ksI https://localhost/api/v1/health | grep -i "^strict-transport-security"  # 다음부터 HTTPS로만 접속
-[ "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/actuator/health)" = 404 ]  # /api 밖은 공개하지 않는다
+curl -ksI https://localhost:18443/api/v1/health | grep -i "^strict-transport-security"  # 다음부터 HTTPS로만 접속
+[ "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:18443/actuator/health)" = 404 ]  # /api 밖은 공개하지 않는다
 
 printf 'FROM %s\nENTRYPOINT ["false"]\n' "$1" | docker build -q -t broken -
 if WAIT_SEC=30 release bad broken; then echo "실패한 버전이 배포 성공으로 처리됐습니다."; exit 1; fi

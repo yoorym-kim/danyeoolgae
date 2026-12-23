@@ -46,7 +46,7 @@ services:
   caddy:  # HTTPS 인증서를 자동으로 발급하고 갱신한다
     image: public.ecr.aws/docker/library/caddy:2-alpine
     restart: unless-stopped
-    ports: ["80:80", "443:443"]
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
     configs: [{ source: caddyfile, target: /etc/caddy/Caddyfile }]
     volumes: ["caddy:/data"]
     logging: *logging
