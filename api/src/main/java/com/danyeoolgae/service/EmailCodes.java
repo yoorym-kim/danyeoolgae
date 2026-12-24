@@ -22,7 +22,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 
 /**
- * M001 가입하려는 이메일이 본인 것인지 여섯 자리 코드로 확인한다. 메일 서버를 설정하지 않으면 확인 없이 가입한다.
+ * M001 가입하거나 비밀번호를 바꾸려는 이메일이 본인 것인지 여섯 자리 코드로 확인한다. 메일 서버를 설정하지 않으면 확인 없이 가입한다.
  * API 서버가 한 대라 메모리에 둔다({@link LoginAttempts}와 같다). 재시작하면 코드를 다시 받아야 한다.
  */
 @Component
@@ -33,9 +33,12 @@ public class EmailCodes {
     static final Duration VERIFIED_TTL = Duration.ofMinutes(30);
     static final int MAX_FAILURES = 5, DAILY_PER_EMAIL = 5, DAILY_TOTAL = 300; // 무료 메일 계정의 하루 발송 한도보다 낮게 둔다
 
+    /** 가입하려고 받은 코드로 비밀번호를 바꾸거나 그 반대로 쓸 수 없게 나눈다. */
+    public enum Purpose { SIGNUP, PASSWORD }
+
     public record Sent(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "코드를 쓸 수 있는 시간(초)") long expiresIn,
                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "다시 받을 수 있을 때까지(초)") long resendAfter) {}
-    public record Verified(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "가입을 마쳐야 하는 시간(초)") long expiresIn) {}
+    public record Verified(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "가입하거나 비밀번호를 바꿔야 하는 시간(초)") long expiresIn) {}
 
     private static final Logger log = LoggerFactory.getLogger(EmailCodes.class);
 
@@ -66,20 +69,20 @@ public class EmailCodes {
 
     public boolean enabled() { return enabled; }
 
-    public Sent send(String email) {
+    public Sent send(Purpose purpose, String email) {
         if (!enabled) throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "이메일 인증을 쓰지 않습니다.");
-        String code = issue(key(email));
+        String key = key(purpose, email), code = issue(key);
         try {
             mail.send(m -> {
                 MimeMessageHelper h = new MimeMessageHelper(m, true, "UTF-8");
                 h.setFrom(from, "다녀올개!");
                 h.setTo(email);
                 h.setSubject("[다녀올개!] 이메일 인증코드 " + code);
-                h.setText(EmailCodeMail.text(code, TTL.toMinutes()), EmailCodeMail.html(code, TTL.toMinutes(), publicUrl));
+                h.setText(EmailCodeMail.text(purpose, code, TTL.toMinutes()), EmailCodeMail.html(purpose, code, TTL.toMinutes(), publicUrl));
             });
         } catch (MailException e) {
             log.warn("인증 메일을 보내지 못함: {}", e.getClass().getSimpleName());
-            forget(key(email));
+            forget(key);
             throw new ApiException(HttpStatus.BAD_GATEWAY, "MAIL_FAILED", "메일을 보내지 못했습니다. 주소를 확인하고 다시 시도해 주세요.");
         }
         return new Sent(TTL.toSeconds(), RESEND_AFTER.toSeconds());
@@ -112,21 +115,21 @@ public class EmailCodes {
 
     private synchronized void forget(String key) { entries.get(key).code = null; }
 
-    /** 인증 단추. 코드는 가입할 때 한 번 더 보내야 하므로 남겨 두고, 마저 입력할 시간을 준다. */
-    public synchronized Verified verify(String email, String code) {
+    /** 인증 단추. 코드는 가입하거나 바꿀 때 한 번 더 보내야 하므로 남겨 두고, 마저 입력할 시간을 준다. */
+    public synchronized Verified verify(Purpose purpose, String email, String code) {
         if (!enabled) throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "이메일 인증을 쓰지 않습니다.");
-        check(email, code).expiresAt = clock.instant().plus(VERIFIED_TTL);
+        check(purpose, email, code).expiresAt = clock.instant().plus(VERIFIED_TTL);
         return new Verified(VERIFIED_TTL.toSeconds());
     }
 
-    /** 가입할 때 쓴다. 맞으면 코드를 없애 한 번만 쓰게 한다. */
-    public synchronized void use(String email, String code) {
-        if (enabled) check(email, code).code = null;
+    /** 가입하거나 비밀번호를 바꿀 때 쓴다. 맞으면 코드를 없애 한 번만 쓰게 한다. */
+    public synchronized void use(Purpose purpose, String email, String code) {
+        if (enabled) check(purpose, email, code).code = null;
     }
 
-    /** 틀린 횟수는 인증과 가입을 합쳐 센다. 다시 받으면 앞서 받은 코드와 인증은 쓸 수 없다. */
-    private Entry check(String email, String code) {
-        Entry e = entries.get(key(email));
+    /** 틀린 횟수는 인증 단추와 마지막 단추를 합쳐 센다. 다시 받으면 앞서 받은 코드와 인증은 쓸 수 없다. */
+    private Entry check(Purpose purpose, String email, String code) {
+        Entry e = entries.get(key(purpose, email));
         if (e == null || e.code == null || !e.expiresAt.isAfter(clock.instant()) || e.failures >= MAX_FAILURES) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "EMAIL_CODE_EXPIRED", "인증코드가 만료됐습니다. 새로 받아 주세요.");
         }
@@ -137,5 +140,5 @@ public class EmailCodes {
         return e;
     }
 
-    private static String key(String email) { return email.strip().toLowerCase(Locale.ROOT); }
+    private static String key(Purpose purpose, String email) { return purpose + ":" + email.strip().toLowerCase(Locale.ROOT); }
 }

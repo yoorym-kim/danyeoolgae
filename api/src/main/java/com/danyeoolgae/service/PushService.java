@@ -9,9 +9,11 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
@@ -37,11 +39,12 @@ public class PushService {
     /** 서버가 오래 멈췄다 떠도 하루 지난 소식은 보내지 않는다. */
     private static final Duration STALE = Duration.ofDays(1);
     private static final int BATCH = 50;
+    private static final DateTimeFormatter STARTED = DateTimeFormatter.ofPattern("M월 d일 a h:mm", Locale.KOREAN);
     private static final Logger log = LoggerFactory.getLogger(PushService.class);
 
     /** 화면의 서비스 워커가 받는 본문. url은 앱 안 경로, tag가 같으면 기기에서 앞의 알림을 바꾼다. */
     public record Message(String title, String body, String url, String tag) {}
-    private record Due(long id, long userId, String type, Long sessionId, String pet, String day, Integer sessions, boolean read, boolean held, boolean stale) {}
+    private record Due(long id, long userId, String type, Long sessionId, String pet, LocalDateTime startedAt, String day, Integer sessions, boolean read, boolean held, boolean stale) {}
     private record Delivery(long id, long subscriptionId, String payload, int attempts, String endpoint, String p256dh, String auth) {}
 
     private final JdbcTemplate jdbc;
@@ -101,7 +104,7 @@ public class PushService {
         }
     }
 
-    /** 가족에서 나간 사람에게 그 가족의 소식을 보내지 않는다. 구독은 그 사람의 것이라 남긴다. */
+    /** 집에서 나간 사람에게 그 집의 소식을 보내지 않는다. 구독은 그 사람의 것이라 남긴다. */
     public void cancel(Long userId) {
         jdbc.update("update notifications set push_due_at = null where user_id = ? and push_due_at is not null", userId);
         jdbc.update("delete from push_deliveries where subscription_id in (select id from push_subscriptions where user_id = ?)", userId);
@@ -124,12 +127,14 @@ public class PushService {
     /** 차례가 된 알림을 구독마다의 발송으로 바꾼다. 조용한 시간이 끝나 한꺼번에 나갈 것은 하나로 묶는다. */
     private void prepare(LocalDateTime now) {
         Timestamp at = Timestamp.valueOf(now);
-        List<Due> all = jdbc.query("select n.id, n.user_id, n.type, n.session_id, p.name, n.digest_date, n.digest_sessions, n.is_read,"
+        List<Due> all = jdbc.query("select n.id, n.user_id, n.type, n.session_id, s.started_at, n.digest_date, n.digest_sessions, n.is_read,"
+                + " coalesce(p.name, (select string_agg(x.name, ', ' order by x.id) from session_pets sp join pets x on x.id = sp.pet_id where sp.session_id = n.session_id)) as pet,"
                 + " n.push_due_at > n.created_at as held, n.push_due_at < ? as stale"
-                + " from notifications n left join pets p on p.id = n.pet_id where n.push_due_at <= ?"
+                + " from notifications n left join pets p on p.id = n.pet_id left join sessions s on s.id = n.session_id where n.push_due_at <= ?"
                 + " and n.user_id in (select user_id from notifications where push_due_at <= ? group by user_id order by min(push_due_at) limit " + BATCH + ")"
                 + " order by n.user_id, n.id",
-            (r, i) -> new Due(r.getLong("id"), r.getLong("user_id"), r.getString("type"), r.getObject("session_id", Long.class), r.getString("name"),
+            (r, i) -> new Due(r.getLong("id"), r.getLong("user_id"), r.getString("type"), r.getObject("session_id", Long.class), r.getString("pet"),
+                r.getObject("started_at", LocalDateTime.class),
                 r.getString("digest_date"), r.getObject("digest_sessions", Integer.class), r.getBoolean("is_read"), r.getBoolean("held"), r.getBoolean("stale")),
             Timestamp.valueOf(now.minus(STALE)), at, at);
         Map<Long, List<Due>> byUser = new LinkedHashMap<>();
@@ -151,12 +156,13 @@ public class PushService {
     }
 
     private static Message message(Due d) {
-        String whose = d.pet == null ? "" : d.pet + "의 ";
+        // 외출이 여러 번이면 어느 외출인지 알 수 있게 아이 이름과 시작 시각을 함께 적는다
+        String which = (d.pet == null ? "" : d.pet + "의 ") + (d.startedAt == null ? "" : STARTED.format(d.startedAt) + " ");
         String url = d.sessionId == null ? "/sessions" : "/sessions/" + d.sessionId, tag = "notification-" + d.id;
         return switch (d.type) {
-            case "ANALYSIS_DONE" -> new Message("분석이 끝났어요", whose + "외출 기록을 확인해 보세요.", url, tag);
-            case "ANALYSIS_FAILED" -> new Message("분석하지 못했어요", whose + "외출 기록에서 다시 시도할 수 있어요.", url, tag);
-            case "BASELINE_DEVIATION" -> new Message("평소와 다른 모습이 보였어요", whose + "이번 외출을 확인해 보세요.", url, tag);
+            case "ANALYSIS_DONE" -> new Message("분석이 끝났어요", which + "외출 기록을 확인해 보세요.", url, tag);
+            case "ANALYSIS_FAILED" -> new Message("분석하지 못했어요", which + "외출 기록에서 다시 시도할 수 있어요.", url, tag);
+            case "BASELINE_DEVIATION" -> new Message("평소와 다른 모습이 보였어요", which + "외출을 확인해 보세요.", url, tag);
             default -> new Message("오늘의 외출", "오늘 분석이 끝난 외출이 " + d.sessions + "번 있어요.", url, "digest-" + d.day);
         };
     }

@@ -141,7 +141,7 @@ class PushFlowTest {
 
     private Person person() throws Exception {
         String email = "push" + people++ + "@example.com", login = "{\"email\":\"" + email + "\",\"password\":\"Passw0rd!\"";
-        send(null, post("/api/v1/auth/signup"), login + ",\"nickname\":\"준호\"}");
+        send(null, post("/api/v1/auth/signup"), login + ",\"nickname\":\"준호" + people + "\"}");
         String token = send(null, post("/api/v1/auth/login"), login + "}").data().path("accessToken").asText();
         long id = jdbc.queryForObject("select id from users where email = ?", Long.class, email);
         return new Person(token, id, jdbc.queryForObject("select household_id from household_members where user_id = ?", Long.class, id));
@@ -244,6 +244,14 @@ class PushFlowTest {
         long sid = analyzed(p, pet(p));
         pushes.dispatch();
         assertEquals("/sessions/" + sid, last(phone).path("url").asText());
+        // 어느 외출인지 알 수 있게 아이 이름과 시작 시각을 적는다. 누구 것인지 정할 수 없으면 함께 나온 아이를 모두 적는다
+        jdbc.update("update sessions set started_at = '2026-03-08 14:05:00' where id = ?", sid);
+        long other = send(p, post("/api/v1/pets"), "{\"name\":\"초코\",\"species\":\"DOG\"}").data().path("petId").asLong();
+        jdbc.update("insert into session_pets(session_id, pet_id) values (?, ?)", sid, other);
+        notifications.analysisFinished(p.household, sid, null, true);
+        pushes.dispatch();
+        assertEquals("보리, 초코의 3월 8일 오후 2:05 외출 기록을 확인해 보세요.", last(phone).path("body").asText());
+        received.remove(received.size() - 1);
         notifications.analysisFinished(p.household, sid, null, false);
         send(p, put("/api/v1/users/me/notifications/read"), null);
         pushes.dispatch();
@@ -400,7 +408,7 @@ class PushFlowTest {
 
     private int digests() { return jdbc.queryForObject("select count(*) from notifications where type = 'DAILY_DIGEST'", Integer.class); }
 
-    // ---- 가족, 탈퇴 ----
+    // ---- 함께하는 사람, 탈퇴 ----
 
     @Test
     void F003_M003_leavingStopsPushes() throws Exception {

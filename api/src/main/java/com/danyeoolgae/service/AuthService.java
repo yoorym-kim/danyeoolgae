@@ -70,7 +70,7 @@ public class AuthService {
     /** 가입할 수 있는 이메일이면 인증코드를 보낸다. */
     public EmailCodes.Sent sendEmailCode(String email) {
         checkAvailable(email = normalize(email));
-        return emailCodes.send(email);
+        return emailCodes.send(EmailCodes.Purpose.SIGNUP, email);
     }
 
     private static String normalize(String email) { return email.strip().toLowerCase(Locale.ROOT); }
@@ -89,7 +89,7 @@ public class AuthService {
     @Transactional
     public Signed signup(String email, String password, String nickname, String emailCode, boolean termsAgreed) {
         checkAvailable(email = normalize(email));
-        emailCodes.use(email, emailCode);
+        emailCodes.use(EmailCodes.Purpose.SIGNUP, email, emailCode);
         User u = new User(email, encoder.encode(password), nickname);
         if (termsAgreed) u.agreeTerms(koreaNow());
         users.save(u);
@@ -177,7 +177,7 @@ public class AuthService {
         refreshTokens.delete(t);
     }
 
-    /** M003 계정을 바로 닫는다. 혼자 쓰던 가구면 가구도 닫고 공유 링크를 폐기한 뒤 번호를 돌려주고, 파일은 커밋된 뒤에 지운다({@link DataCleanup}). 가족이 남아 있으면 기록은 그대로 두고 null을 돌려준다. */
+    /** M003 계정을 바로 닫는다. 혼자 쓰던 가구면 가구도 닫고 공유 링크를 폐기한 뒤 번호를 돌려주고, 파일은 커밋된 뒤에 지운다({@link DataCleanup}). 다른 사람이 남아 있으면 기록은 그대로 두고 null을 돌려준다. */
     @Transactional
     public Long withdraw(Long userId, String password) {
         User u = users.findById(userId).orElseThrow();
@@ -195,6 +195,33 @@ public class AuthService {
         refreshTokens.deleteByUserId(userId);
         if (closed != null) links.revokeAll(closed, LocalDateTime.now(ZoneOffset.UTC));
         return closed;
+    }
+
+    /** M001 비밀번호를 바꾸려는 사람의 이메일로 인증코드를 보낸다. */
+    public EmailCodes.Sent sendPasswordCode(Long userId) {
+        return emailCodes.send(EmailCodes.Purpose.PASSWORD, withPassword(userId).getEmail());
+    }
+
+    public EmailCodes.Verified verifyPasswordCode(Long userId, String code) {
+        return emailCodes.verify(EmailCodes.Purpose.PASSWORD, withPassword(userId).getEmail(), code);
+    }
+
+    /** 비밀번호를 바꾸고 모든 기기를 로그아웃한다. 바꾼 기기는 새 토큰으로 계속 쓴다. 이미 나간 액세스 토큰은 만료될 때까지(15분) 쓸 수 있다. */
+    @Transactional
+    public Tokens changePassword(Long userId, String password, String code) {
+        if (!emailCodes.enabled()) throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "이메일 인증을 쓰지 않습니다.");
+        User u = withPassword(userId);
+        emailCodes.use(EmailCodes.Purpose.PASSWORD, u.getEmail(), code);
+        u.setPasswordHash(encoder.encode(password));
+        refreshTokens.deleteByUserId(userId);
+        attempts.succeeded(u.getEmail());
+        return issue(userId);
+    }
+
+    private User withPassword(Long userId) {
+        User u = users.findById(userId).orElseThrow();
+        if (u.getPasswordHash() == null) throw new ApiException(HttpStatus.CONFLICT, "NO_PASSWORD", "카카오로 로그인하는 계정에는 비밀번호가 없습니다.");
+        return u;
     }
 
     private LocalDateTime koreaNow() { return LocalDateTime.now(clock.withZone(TimeConfig.KOREA)); }

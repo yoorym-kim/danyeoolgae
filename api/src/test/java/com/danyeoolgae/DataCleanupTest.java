@@ -175,6 +175,7 @@ class DataCleanupTest {
         assertEquals(200, send(h.token, put("/api/v1/sessions/" + sid + "/corrections"),
             Map.of("items", List.of(Map.of("startSec", 100, "endSec", 400, "actual", "REST")))).status);
         worker(running, "/analysis-start", null);
+        assertEquals(201, send(h.token, post(ME + "/feedback"), Map.of("content", "잘 쓰고 있어요")).status);
         String photo = send(h.token, put("/api/v1/pets/" + h.pet + "/photo").contentType(MediaType.IMAGE_PNG).content(PNG), null).data().path("photoUrl").asText();
         String video = send(h.token, get("/api/v1/sessions/" + sid + "/evidence"), null).data().path("videoUrl").asText();
         String otherVideo = send(other.token, get("/api/v1/sessions/" + otherSid + "/evidence"), null).data().path("videoUrl").asText();
@@ -202,6 +203,8 @@ class DataCleanupTest {
 
         // 분석 중이던 워커가 탈퇴 뒤에 캡처를 올려도 다음 정리에서 지운다
         long household = householdOf(h.pet);
+        cleanup.run();
+        assertEquals(1, count("select count(*) from feedbacks"));
         String late = "sessions/" + running + "/evidence/late.jpg";
         storage.put(late, "image/jpeg", new byte[] {1});
         age("households", "deleted_at", household, 29);
@@ -213,6 +216,7 @@ class DataCleanupTest {
         cleanup.run();
         assertEquals(0, count("select count(*) from households where id = ?", household));
         assertEquals(0, count("select count(*) from users where email = 'dc3@example.com'"));
+        assertEquals(0, count("select count(*) from feedbacks"));
         assertEquals(200, send(other.token, get("/api/v1/sessions/" + otherSid + "/report"), null).status);
         assertEquals(201, send(null, post("/api/v1/auth/signup"), login("dc3@example.com")).status);
     }

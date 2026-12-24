@@ -235,4 +235,17 @@ class FeedbackFlowTest {
         assertNotEquals(200, raw(get(java.net.URI.create("/api/v1/local-storage/..%2F..%2Fetc%2Fpasswd"))).getStatus());
         assertNotEquals(200, raw(put(java.net.URI.create("/api/v1/local-storage/%2E%2E/x")).content("x")).getStatus());
     }
+
+    @Test
+    void M001_messageToTheDeveloperIsStoredWithTheUser() throws Exception {
+        String t = token("say@example.com"), url = "/api/v1/users/me/feedback";
+        long me = send(t, get("/api/v1/users/me")).data().path("userId").asLong();
+        assertEquals(401, send(null, post(url), "{\"content\":\"안녕\"}").status);
+        assertEquals(400, send(t, post(url), "{\"content\":\"  \"}").status);
+        assertEquals(400, send(t, post(url), "{\"content\":\"" + "가".repeat(2001) + "\"}").status);
+        assertEquals(201, send(t, post(url), "{\"content\":\" 잘 쓰고 있어요 \"}").status);
+        assertEquals("잘 쓰고 있어요", jdbc.queryForObject("select content from feedbacks where user_id = ?", String.class, me));
+        for (int i = 0; i < 9; i++) assertEquals(201, send(t, post(url), "{\"content\":\"" + i + "\"}").status);
+        assertEquals(429, send(t, post(url), "{\"content\":\"열한 번째\"}").status);
+    }
 }
