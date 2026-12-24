@@ -19,7 +19,7 @@ def box(track, species, x=0.5):
 def test_v003_posture_uses_the_class_list_of_the_species():
     assert behavior.posture(CAT_LYING, "CAT") == "LYING"
     assert behavior.posture([0, .1, .8, 0, .1], "CAT") == "SITTING"
-    assert behavior.posture(GROOMING, "CAT") is None
+    assert behavior.posture(GROOMING, "CAT") == "GROOMING"
     assert behavior.posture(DOG_LYING) == "LYING"
 
 
