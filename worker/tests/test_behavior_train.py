@@ -210,3 +210,22 @@ def test_V003_증강은_일부만_켤_수_있고_학습에서만_폴더를_뺀�
         bt.main(train_args(tmp_path, tmp_path / "a", "--exclude-folders", "없는폴더"))
     with pytest.raises(SystemExit):
         bt.main(train_args(tmp_path, tmp_path / "a", "--augment-parts", "없는증강"))
+
+
+def test_V003_기타_폴더_하나를_따로_배우고_평가도_같은_분류로_한다(tmp_path):
+    fake_strips(tmp_path / "s")
+    index = tmp_path / "s" / "index.csv"
+    with open(index, encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:  # 기타의 절반을 꼬리 흔들기 폴더로
+        r["folder"] = "TAILING" if r["class"] == "기타" and r["clip"].endswith("_0") else r["folder"]
+    with open(index, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, rows[0].keys())
+        w.writeheader()
+        w.writerows(rows)
+    bt.main([*train_args(tmp_path / "s", tmp_path / "a", "--species", "CAT", "--separate", "TAILING"), "--epochs", "1"])
+    out = tmp_path / "v.json"
+    r = bt.main(["eval", str(tmp_path / "s"), str(tmp_path / "a" / "best.pt"), "--split", "val", "--out", str(out), "--workers", "0"])
+    assert r["window"]["per_class"]["TAILING"]["support"] == 2 and r["window"]["per_class"]["기타"]["support"] == 2
+    with pytest.raises(SystemExit):
+        bt.with_separate("CAT", "WALKRUN")

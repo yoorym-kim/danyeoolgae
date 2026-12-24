@@ -5,7 +5,7 @@
 입력은 behavior_prep.py가 만든 띠 이미지(1792x224)와 index.csv다.
 
   학습: python behavior_train.py train <띠 폴더> <결과 폴더> [--species CAT] [--seed N] [--resume <체크포인트>]
-        [--augment camera [--augment-parts shift,light]] [--label-smoothing 0.1] [--ema 0.999] [--exclude-folders HEADING,FEETUP]
+        [--augment camera [--augment-parts shift,light]] [--label-smoothing 0.1] [--ema 0.999] [--exclude-folders HEADING,FEETUP] [--separate TAILING]
   평가: python behavior_train.py eval <띠 폴더> <체크포인트> --split val|test --out <결과.json> [--view small|dark|covered] [--probs <확률.npz>]
         종은 체크포인트에 적힌 값을 쓴다(적혀 있지 않으면 DOG).
 
@@ -13,6 +13,7 @@
 - --augment camera는 고정 카메라 화면을 흉내 낸 변형을 더하고, --view는 val에 같은 종류의 변형을 줘 점수가 얼마나 떨어지는지 본다(behavior_augment.py).
 - --ema는 학습 중 가중치의 지수이동평균을 따로 모아 best_ema.pt로 남긴다. 학습 자체는 바꾸지 않으므로 한 번 학습해 둘을 비교할 수 있다.
 - --exclude-folders는 자세를 알 수 없는 폴더를 학습에서만 뺀다. val은 그대로 둔다.
+- --separate는 "기타"에 묶인 폴더 하나를 따로 분류로 배운다(예: 고양이의 TAILING, 꼬리를 흔드는 동작). 시험용이고 서비스 분류는 바꾸지 않는다.
 - --probs는 구간마다의 확률을 저장한다. behavior_compare.py가 다시 추론하지 않고 모델을 비교한다.
 - 모델 선택과 조기 종료는 val 구간 macro F1로만 한다. test는 eval로 마지막에 한 번만 쓴다.
 """
@@ -31,7 +32,7 @@ import torchvision
 from PIL import Image
 
 from behavior_augment import PARTS, VIEWS, camera
-from behavior_classes import ORDER, add_species
+from behavior_classes import FOLDERS, ORDER, add_species
 
 CLASSES = ORDER["DOG"]
 FRAMES, SIZE = 8, 224
@@ -48,9 +49,19 @@ def seed_all(seed):
     torch.cuda.manual_seed_all(seed)
 
 
+def with_separate(species, folder):
+    """종의 분류 뒤에 따로 배울 폴더 이름을 붙인다."""
+    if folder and FOLDERS[species].get(folder) != "기타":
+        raise SystemExit(f"{species}의 기타 폴더가 아닙니다: {folder}")
+    return ORDER[species] + ([folder] if folder else [])
+
+
 def read_index(strip_dir, split, limit=None, classes=CLASSES):
     with open(os.path.join(strip_dir, "index.csv"), encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["split"] == split]
+    for r in rows:
+        if r["folder"] in classes:  # --separate로 따로 뺀 폴더
+            r["class"] = r["folder"]
     unknown = {r["class"] for r in rows} - set(classes)
     if unknown:
         raise SystemExit(f"목록에 이 종의 분류가 아닌 것이 있습니다: {sorted(unknown)}. --species를 확인하세요.")
@@ -215,7 +226,7 @@ def train(args):
         torch.cuda.set_per_process_memory_fraction(min(1.0, args.max_gpu_gb * 1e9 / total))
     torch.backends.cudnn.benchmark = True
     os.makedirs(args.out, exist_ok=True)
-    classes = ORDER[args.species]
+    classes = with_separate(args.species, args.separate)
     tr_rows = read_index(args.strips, "train", args.limit, classes)
     va_rows = read_index(args.strips, "val", args.limit, classes)
     excluded = {f for f in args.exclude_folders.split(",") if f}
@@ -244,8 +255,8 @@ def train(args):
             raise SystemExit("체크포인트의 시드와 --seed가 다릅니다.")
         if (ck["config"].get("augment"), ck["config"].get("label_smoothing", 0.0)) != (args.augment, args.label_smoothing):
             raise SystemExit("체크포인트의 증강·라벨 완화 설정이 다릅니다.")
-        if any(ck["config"].get(k, d) != getattr(args, k) for k, d in (("augment_parts", ",".join(PARTS)), ("exclude_folders", ""), ("ema", 0.0))):
-            raise SystemExit("체크포인트의 증강 종류·뺀 폴더·가중치 평균 설정이 다릅니다.")
+        if any(ck["config"].get(k, d) != getattr(args, k) for k, d in (("augment_parts", ",".join(PARTS)), ("exclude_folders", ""), ("ema", 0.0), ("separate", None))):
+            raise SystemExit("체크포인트의 증강 종류·뺀 폴더·따로 뺀 폴더·가중치 평균 설정이 다릅니다.")
         if ema:
             ema.state, ema.step = ck["ema"]["state"], ck["ema"]["step"]
         model.load_state_dict(ck["model"])
@@ -329,7 +340,7 @@ def run_eval(args):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(args.checkpoint, map_location=device, weights_only=False)
     species = ck["config"].get("species", "DOG")
-    classes = ORDER[species]
+    classes = with_separate(species, ck["config"].get("separate"))
     model = Model(False, classes).to(device)
     model.load_state_dict(ck["model"])
     rows = read_index(args.strips, args.split, args.limit, classes)
@@ -372,6 +383,7 @@ def main(argv=None):
     t.add_argument("--augment-parts", default=",".join(PARTS), help="--augment camera에서 켤 변형(쉼표로 구분)")
     t.add_argument("--ema", type=float, default=0.0, help="가중치 이동평균의 감쇠율(예: 0.999). 0이면 쓰지 않는다")
     t.add_argument("--exclude-folders", default="", help="학습에서만 뺄 폴더(쉼표로 구분)")
+    t.add_argument("--separate", help="기타에서 따로 떼어 배울 폴더 하나(예: TAILING)")
     t.add_argument("--keep-last", action="store_true", help="이어 학습할 마지막 에폭 파일만 남긴다")
     t.add_argument("--max-gpu-gb", type=float, default=20.0)
     t.add_argument("--log-every", type=int, default=100)
