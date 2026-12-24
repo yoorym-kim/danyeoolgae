@@ -7,6 +7,8 @@ import com.danyeoolgae.entity.TrackAssignment;
 import com.danyeoolgae.infra.storage.VideoStorage;
 import com.danyeoolgae.repository.AnalysisResultRepository;
 import com.danyeoolgae.repository.SessionCorrectionRepository;
+import com.danyeoolgae.entity.Pet;
+import com.danyeoolgae.repository.PetRepository;
 import com.danyeoolgae.repository.SessionPetRepository;
 import com.danyeoolgae.repository.TrackAssignmentRepository;
 import com.danyeoolgae.service.analysis.Corrections;
@@ -64,9 +66,11 @@ public class EvidenceService {
     private final ObjectMapper om;
     private final DataCleanup cleanup;
     private final ZoneService zones;
+    private final PetRepository pets;
 
     public EvidenceService(AnalysisResultRepository results, TrackAssignmentRepository assignments, VideoStorage storage, ObjectMapper om,
-                           DataCleanup cleanup, ZoneService zones, SessionPetRepository sessionPets, SessionCorrectionRepository corrections) {
+                           DataCleanup cleanup, ZoneService zones, SessionPetRepository sessionPets, SessionCorrectionRepository corrections, PetRepository pets) {
+        this.pets = pets;
         this.sessionPets = sessionPets;
         this.corrections = corrections;
         this.results = results;
@@ -95,12 +99,13 @@ public class EvidenceService {
 
     public SessionEvidence of(Session s, SessionMetrics m) {
         JsonNode payload = corrected(s, m);
+        String species = pets.findById(m.getPetId()).map(Pet::getSpecies).orElse(null);
         boolean deleted = s.getFilesDeletedAt() != null;
-        List<EvidenceMoment> moments = Evidence.pick(payload).stream().map(e -> new EvidenceMoment(e.reasons().stream().map(Reason::valueOf).toList(),
+        List<EvidenceMoment> moments = Evidence.pick(payload, species).stream().map(e -> new EvidenceMoment(e.reasons().stream().map(Reason::valueOf).toList(),
             e.startSec(), e.endSec(), e.zone(), deleted ? null : storage.presignSessionFile(s.getId(), e.snapshotKey(), VIDEO_TTL))).toList();
         return new SessionEvidence(deleted || s.getObjectKey() == null ? null : storage.presignGet(s.getObjectKey(), VIDEO_TTL),
             cleanup.videoExpiresAt(s.getCreatedAt()), deleted, moments, zones.of(s.getZonesJson()).stream().map(z -> new EvidenceZone(z.name(), z.polygon())).toList(),
-            Evidence.timeline(payload).stream().map(t -> new TimelineSpan(TimelineKind.valueOf(t.kind()), t.startSec(), t.endSec())).toList(),
+            Evidence.timeline(payload, species).stream().map(t -> new TimelineSpan(TimelineKind.valueOf(t.kind()), t.startSec(), t.endSec())).toList(),
             Evidence.unseen(payload, m.getDurationSec()).stream().map(u -> new UnseenSpan(u.startSec(), u.endSec(), u.zone())).toList());
     }
 
