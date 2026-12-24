@@ -63,6 +63,9 @@ public class HouseholdService {
     /** inviter는 닉네임을 정하지 않았으면 null. */
     public record Preview(String inviter, LocalDateTime expiresAt) {}
 
+    /** 참여할 수 없는 이유. 참여하기를 누르기 전에도 같은 말로 알린다. */
+    public record Blocked(String code, String message) {}
+
     private Household create(User u) {
         return households.save(new Household(u.getNickname() == null ? "우리집" : u.getNickname() + "네"));
     }
@@ -91,25 +94,63 @@ public class HouseholdService {
         return new Preview(users.findById(i.getCreatedBy()).map(User::getNickname).orElse(null), i.getExpiresAt());
     }
 
+    /** 지금 이 초대로 참여할 수 없으면 그 이유, 참여할 수 있으면 null. */
+    @Transactional(readOnly = true)
+    public Blocked check(Long userId, String token) {
+        HouseholdInvite i = valid(token);
+        return blocked(userId, memberOf(userId).getHouseholdId(), i);
+    }
+
+    private Blocked blocked(Long userId, Long mine, HouseholdInvite i) {
+        if (mine.equals(i.getHouseholdId())) {
+            return userId.equals(i.getCreatedBy())
+                ? new Blocked("OWN_INVITE", "내가 만든 초대 링크입니다. 함께 키우는 분에게 보내 주세요.")
+                : new Blocked("ALREADY_MEMBER", "이미 이 집에서 함께하고 있습니다.");
+        }
+        List<HouseholdMember> now = members.findByHouseholdId(mine);
+        if (now.size() != 1 || !now.get(0).getUserId().equals(userId)) {
+            return new Blocked("HOUSEHOLD_IN_USE", "이미 다른 집에서 함께하고 있습니다. 그 집에서 나온 뒤 참여해 주세요.");
+        }
+        if (pets.existsByHouseholdId(mine) || scenes.existsByHouseholdId(mine)) {
+            return new Blocked("HOUSEHOLD_IN_USE", "이미 등록한 아이나 장소가 있어 참여할 수 없습니다. 두 집의 기록이 섞이지 않도록 새 계정으로 참여해 주세요.");
+        }
+        String nickname = users.findById(userId).orElseThrow().getNickname();
+        if (taken(i.getHouseholdId(), userId, nickname)) {
+            return new Blocked("NICKNAME_DUPLICATED", "이 집에 '" + nickname + "' 별명을 쓰는 분이 이미 있습니다. 별명을 바꾼 뒤 참여해 주세요.");
+        }
+        return null;
+    }
+
+    /** M001 F002 같은 집에서는 별명이 겹치지 않는다. 동시에 바꿔도 겹치지 않도록 가구를 잠그고 확인한다. */
+    @Transactional
+    public void rename(User u, String nickname) {
+        Long mine = memberOf(u.getId()).getHouseholdId();
+        households.lock(mine);
+        if (!nickname.equals(u.getNickname()) && taken(mine, u.getId(), nickname)) {
+            throw new ApiException(HttpStatus.CONFLICT, "NICKNAME_DUPLICATED", "우리집에서 이미 쓰고 있는 별명입니다. 다른 별명을 정해 주세요.");
+        }
+        u.setNickname(nickname);
+    }
+
+    private boolean taken(Long householdId, Long userId, String nickname) {
+        if (nickname == null) return false;
+        List<Long> others = members.findByHouseholdId(householdId).stream().map(HouseholdMember::getUserId).filter(id -> !id.equals(userId)).toList();
+        return users.findAllById(others).stream().anyMatch(o -> nickname.equalsIgnoreCase(o.getNickname()));
+    }
+
     /** 아직 아무것도 등록하지 않은 사람만 옮긴다. 쓰던 가구가 있으면 그 기록을 볼 사람이 없어지기 때문이다. */
     @Transactional
     public Long accept(Long userId, String token) {
         HouseholdInvite i = valid(token);
         Long mine = memberOf(userId).getHouseholdId();
-        if (mine.equals(i.getHouseholdId())) throw new ApiException(HttpStatus.CONFLICT, "ALREADY_MEMBER", "이미 함께하고 있는 가족입니다.");
         // 서로 초대해도 멈추지 않게 항상 번호가 작은 가구부터 잠근다
         Stream.of(mine, i.getHouseholdId()).sorted().forEach(households::lock);
-        List<HouseholdMember> now = members.findByHouseholdId(mine); // 잠근 뒤에 다시 읽는다
-        if (now.size() != 1 || !now.get(0).getUserId().equals(userId)) {
-            throw new ApiException(HttpStatus.CONFLICT, "HOUSEHOLD_IN_USE", "이미 다른 가족과 함께하고 있습니다. 그 가족에서 나온 뒤 참여해 주세요.");
-        }
-        if (pets.existsByHouseholdId(mine) || scenes.existsByHouseholdId(mine)) {
-            throw new ApiException(HttpStatus.CONFLICT, "HOUSEHOLD_IN_USE", "이미 등록한 아이나 장소가 있어 참여할 수 없습니다. 새 계정으로 참여해 주세요.");
-        }
+        Blocked b = blocked(userId, mine, i); // 잠근 뒤에 확인한다
+        if (b != null) throw new ApiException(HttpStatus.CONFLICT, b.code(), b.message());
         if (invites.use(i.getId()) == 0) throw notFound();
         invites.deleteByHouseholdId(mine);
         households.findById(mine).orElseThrow().delete(LocalDateTime.now());
-        now.get(0).moveTo(i.getHouseholdId(), HouseholdMember.MEMBER);
+        memberOf(userId).moveTo(i.getHouseholdId(), HouseholdMember.MEMBER);
         changed(userId);
         return i.getHouseholdId();
     }
@@ -136,7 +177,7 @@ public class HouseholdService {
         changed(targetId);
     }
 
-    /** 탈퇴. 혼자 쓰던 가구면 가구도 닫고 그 번호를, 가족이 남아 있으면 자리만 비우고 null을 돌려준다. */
+    /** 탈퇴. 혼자 쓰던 가구면 가구도 닫고 그 번호를, 다른 사람이 남아 있으면 자리만 비우고 null을 돌려준다. */
     @Transactional
     public Long withdraw(Long userId, LocalDateTime now) {
         Long householdId = memberOf(userId).getHouseholdId();
@@ -183,7 +224,7 @@ public class HouseholdService {
 
     private static void requireAnotherOwner(List<HouseholdMember> all, HouseholdMember target) {
         if (all.stream().noneMatch(m -> m.isOwner() && !Objects.equals(m.getUserId(), target.getUserId()))) {
-            throw new ApiException(HttpStatus.CONFLICT, "LAST_OWNER", "소유자가 한 명은 있어야 합니다. 다른 가족을 먼저 소유자로 바꿔 주세요.");
+            throw new ApiException(HttpStatus.CONFLICT, "LAST_OWNER", "소유자가 한 명은 있어야 합니다. 함께하는 분을 먼저 소유자로 바꿔 주세요.");
         }
     }
 

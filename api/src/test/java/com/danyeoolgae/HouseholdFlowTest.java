@@ -199,4 +199,32 @@ class HouseholdFlowTest {
         assertEquals(0, jdbc.queryForObject("select count(*) from users where id = ?", Integer.class, guest.id));
         assertEquals(1, home(owner).path("members").size());
     }
+
+    @Test
+    void F002_checkTellsWhyBeforeJoining() throws Exception {
+        Person owner = person("m1@example.com", "준호"), guest = person("m2@example.com", "서연"), busy = person("m3@example.com", "민지");
+        pet(busy);
+        String link = invite(owner);
+        assertEquals(401, send(null, get(link + "/check"), null).status);
+        assertEquals("OWN_INVITE", send(owner, get(link + "/check"), null).data().path("blocked").asText());
+        assertEquals("OWN_INVITE", send(owner, post(link + "/accept"), null).code());
+        assertEquals("HOUSEHOLD_IN_USE", send(busy, get(link + "/check"), null).data().path("blocked").asText());
+        assertTrue(send(guest, get(link + "/check"), null).data().path("blocked").isNull());
+        assertEquals(200, send(guest, post(link + "/accept"), null).status);
+        assertEquals("ALREADY_MEMBER", send(guest, get(invite(owner) + "/check"), null).data().path("blocked").asText());
+    }
+
+    @Test
+    void F002_nicknamesAreUniqueInOneHousehold() throws Exception {
+        Person owner = person("n1@example.com", "준호"), guest = person("n2@example.com", "준호");
+        String link = invite(owner), me = "/api/v1/users/me";
+        assertEquals("NICKNAME_DUPLICATED", send(guest, get(link + "/check"), null).data().path("blocked").asText());
+        assertEquals("NICKNAME_DUPLICATED", send(guest, post(link + "/accept"), null).code());
+        assertEquals(200, send(guest, patch(me), Map.of("nickname", "Mina")).status);
+        assertEquals(200, send(guest, post(link + "/accept"), null).status);
+        assertEquals("NICKNAME_DUPLICATED", send(guest, patch(me), Map.of("nickname", " 준호 ")).code());
+        assertEquals("NICKNAME_DUPLICATED", send(owner, patch(me), Map.of("nickname", "mina")).code()); // 대소문자만 다른 것도 같은 별명이다
+        assertEquals(200, send(owner, patch(me), Map.of("nickname", "준호")).status); // 그대로 저장해도 된다
+        assertEquals("Mina", send(guest, get(me), null).data().path("nickname").asText());
+    }
 }
