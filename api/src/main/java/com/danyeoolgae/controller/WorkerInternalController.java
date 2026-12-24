@@ -8,7 +8,6 @@ import com.danyeoolgae.service.ZoneService;
 import com.danyeoolgae.entity.Pet;
 import com.danyeoolgae.entity.SessionPet;
 import com.danyeoolgae.repository.PetRepository;
-import com.danyeoolgae.repository.SessionMetricsRepository;
 import com.danyeoolgae.repository.SessionPetRepository;
 import com.danyeoolgae.repository.TrackAssignmentRepository;
 import com.danyeoolgae.service.EventStream.SessionChanged;
@@ -54,14 +53,13 @@ public class WorkerInternalController {
     private final ZoneService zones;
     private final HouseholdRepository households;
     private final TrackAssignmentRepository assignments;
-    private final SessionMetricsRepository oldMetrics;
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final byte[] token;
 
     public WorkerInternalController(SessionRepository sessions, AnalysisResultRepository results, ObjectMapper om, MetricsService metrics,
                                     NotificationService notifications, SessionPetRepository sessionPets, PetRepository pets, ZoneService zones, HouseholdRepository households,
-                                    TrackAssignmentRepository assignments, SessionMetricsRepository oldMetrics, ApplicationEventPublisher events, Clock clock,
+                                    TrackAssignmentRepository assignments, ApplicationEventPublisher events, Clock clock,
                                     @Value("${app.worker.token}") String token) {
         this.sessions = sessions;
         this.results = results;
@@ -73,7 +71,6 @@ public class WorkerInternalController {
         this.zones = zones;
         this.households = households;
         this.assignments = assignments;
-        this.oldMetrics = oldMetrics;
         this.events = events;
         this.clock = clock;
         this.token = token.getBytes(StandardCharsets.UTF_8);
@@ -132,7 +129,7 @@ public class WorkerInternalController {
         // S007 다시 분석한 결과로 바꾼다. 같은 모델이면 키가 같아서, 새 결과를 넣기 전에 지운다
         results.deleteBySessionId(id);
         assignments.deleteBySessionId(id);
-        oldMetrics.deleteBySessionId(id);
+        var before = metrics.clear(s);
         results.save(new AnalysisResult(s.getId(), r.idempotencyKey(), r.modelVersion(), payloadOf(r), r.durationSec()));
         s.moveTo(SessionStatus.ANALYZED);
         s.finishAnalysis(r.modelVersion(), LocalDateTime.now(clock.withZone(TimeConfig.KOREA)));
@@ -141,6 +138,7 @@ public class WorkerInternalController {
             "tracks", r.tracks() == null ? om.createArrayNode() : r.tracks(),
             "events", r.events() == null ? om.createArrayNode() : r.events(),
             "placeStats", r.placeStats() == null ? om.createArrayNode() : r.placeStats())), r.durationSec());
+        metrics.rescoreLater(s, before);
         notifications.analysisFinished(s.getHouseholdId(), s.getId(), solePet(s), true);
         return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus(), "duplicate", false));
     }

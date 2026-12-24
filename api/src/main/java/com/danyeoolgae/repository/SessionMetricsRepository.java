@@ -43,6 +43,12 @@ public interface SessionMetricsRepository extends JpaRepository<SessionMetrics, 
         + " order by s.startedAt desc, s.id desc")
     List<SessionMetrics> earlier(@Param("petId") Long petId, @Param("startedAt") LocalDateTime startedAt, @Param("sessionId") Long sessionId);
 
+    /** 점수가 있는 앞선 외출이 min개가 안 되는지와 저장된 '학습 중' 표시가 다른 기록이 있는 아이. */
+    @Query("select distinct m.petId from SessionMetrics m, Session s where m.sessionId = s.id and m.anxietyIndex is not null and m.learning <>"
+        + " (case when (select count(p) from SessionMetrics p, Session ps where p.sessionId = ps.id and p.petId = m.petId and p.anxietyIndex is not null"
+        + " and (ps.startedAt < s.startedAt or (ps.startedAt = s.startedAt and ps.id < s.id))) < :min then true else false end)")
+    List<Long> petsWithWrongLearning(@Param("min") long min);
+
     /** 이 시각부터 시작한 외출의 지표를 오래된 순으로. */
     @Query("select m from SessionMetrics m, Session s where m.sessionId = s.id and m.petId = :petId and m.anxietyIndex is not null"
         + " and s.startedAt >= :from order by s.startedAt, s.id")
