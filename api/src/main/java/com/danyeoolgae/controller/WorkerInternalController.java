@@ -8,7 +8,10 @@ import com.danyeoolgae.service.ZoneService;
 import com.danyeoolgae.entity.Pet;
 import com.danyeoolgae.entity.SessionPet;
 import com.danyeoolgae.repository.PetRepository;
+import com.danyeoolgae.repository.SessionMetricsRepository;
 import com.danyeoolgae.repository.SessionPetRepository;
+import com.danyeoolgae.repository.TrackAssignmentRepository;
+import com.danyeoolgae.service.EventStream.SessionChanged;
 import com.danyeoolgae.entity.AnalysisResult;
 import com.danyeoolgae.repository.AnalysisResultRepository;
 import com.danyeoolgae.entity.Session;
@@ -27,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -46,10 +50,14 @@ public class WorkerInternalController {
     private final PetRepository pets;
     private final ZoneService zones;
     private final HouseholdRepository households;
+    private final TrackAssignmentRepository assignments;
+    private final SessionMetricsRepository oldMetrics;
+    private final ApplicationEventPublisher events;
     private final byte[] token;
 
     public WorkerInternalController(SessionRepository sessions, AnalysisResultRepository results, ObjectMapper om, MetricsService metrics,
                                     NotificationService notifications, SessionPetRepository sessionPets, PetRepository pets, ZoneService zones, HouseholdRepository households,
+                                    TrackAssignmentRepository assignments, SessionMetricsRepository oldMetrics, ApplicationEventPublisher events,
                                     @Value("${app.worker.token}") String token) {
         this.sessions = sessions;
         this.results = results;
@@ -60,6 +68,9 @@ public class WorkerInternalController {
         this.pets = pets;
         this.zones = zones;
         this.households = households;
+        this.assignments = assignments;
+        this.oldMetrics = oldMetrics;
+        this.events = events;
         this.token = token.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -81,6 +92,7 @@ public class WorkerInternalController {
             if (!s.getStatus().canMoveTo(SessionStatus.ANALYZING)) throw invalidState();
             s.moveTo(SessionStatus.ANALYZING);
             s.setProgress(0.0);
+            events.publishEvent(SessionChanged.of(s));
         }
         var petIds = sessionPets.findBySessionIdIn(java.util.List.of(s.getId())).stream().map(SessionPet::getPetId).toList();
         var species = pets.findAllById(petIds).stream().map(Pet::getSpecies).distinct().sorted().toList();
@@ -95,7 +107,9 @@ public class WorkerInternalController {
     public ApiResponse<Void> progress(@RequestHeader(value = "X-Worker-Token", required = false) String t,
                                       @PathVariable Long id, @Valid @RequestBody ProgressRequest r) {
         auth(t);
-        find(id).setProgress(r.progress());
+        Session s = find(id);
+        s.setProgress(r.progress());
+        events.publishEvent(SessionChanged.of(s));
         return ApiResponse.ok(null);
     }
 
@@ -105,13 +119,19 @@ public class WorkerInternalController {
                                                    @PathVariable Long id, @Valid @RequestBody ResultRequest r) {
         auth(t);
         Session s = find(id);
-        if (results.existsByIdempotencyKey(r.idempotencyKey())) {
+        boolean analyzing = s.getStatus() == SessionStatus.ANALYZING;
+        if (!analyzing && results.existsByIdempotencyKey(r.idempotencyKey())) {
             return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus(), "duplicate", true));
         }
-        if (s.getStatus() != SessionStatus.ANALYZING) throw invalidState();
+        if (!analyzing) throw invalidState();
+        // S007 다시 분석한 결과로 바꾼다. 같은 모델이면 키가 같아서, 새 결과를 넣기 전에 지운다
+        results.deleteBySessionId(id);
+        assignments.deleteBySessionId(id);
+        oldMetrics.deleteBySessionId(id);
         results.save(new AnalysisResult(s.getId(), r.idempotencyKey(), r.modelVersion(), payloadOf(r), r.durationSec()));
         s.moveTo(SessionStatus.ANALYZED);
         s.finishAnalysis(r.modelVersion());
+        events.publishEvent(SessionChanged.of(s));
         metrics.computeAndStore(s, om.valueToTree(Map.of(
             "tracks", r.tracks() == null ? om.createArrayNode() : r.tracks(),
             "events", r.events() == null ? om.createArrayNode() : r.events(),
@@ -128,7 +148,11 @@ public class WorkerInternalController {
         auth(t);
         Session s = find(id);
         if (r.attempt() >= MAX_ATTEMPTS && s.getStatus().canMoveTo(SessionStatus.FAILED)) {
-            s.moveTo(SessionStatus.FAILED);
+            // 다시 분석하다 실패하면 이전 리포트를 그대로 보여 준다
+            boolean kept = results.existsBySessionId(id);
+            s.moveTo(kept ? SessionStatus.ANALYZED : SessionStatus.FAILED);
+            if (kept) s.setProgress(1.0);
+            events.publishEvent(SessionChanged.of(s));
             notifications.analysisFinished(s.getHouseholdId(), s.getId(), solePet(s), false);
         }
         return ApiResponse.ok(Map.of("sessionId", s.getId(), "status", s.getStatus()));

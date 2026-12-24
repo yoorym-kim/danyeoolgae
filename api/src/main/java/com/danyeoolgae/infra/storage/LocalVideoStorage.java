@@ -102,6 +102,22 @@ public class LocalVideoStorage implements VideoStorage {
     }
 
     @Override
+    public List<Part> listParts(String objectKey, String uploadId) {
+        Path dir = pathOf(objectKey).getParent();
+        if (!Files.exists(dir)) return List.of();
+        String prefix = pathOf(objectKey).getFileName() + ".part";
+        List<Part> parts = new java.util.ArrayList<>();
+        try (Stream<Path> files = Files.list(dir)) {
+            for (Path p : files.filter(f -> f.getFileName().toString().startsWith(prefix)).toList()) {
+                parts.add(new Part(Integer.parseInt(p.getFileName().toString().substring(prefix.length())), md5(p)));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return parts.stream().sorted(Comparator.comparingInt(Part::partNumber)).toList();
+    }
+
+    @Override
     public void abort(String objectKey, String uploadId) {
         // 남은 파트는 다음에 서버를 켤 때 지운다
     }

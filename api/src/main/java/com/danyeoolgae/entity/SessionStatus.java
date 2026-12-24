@@ -2,7 +2,7 @@ package com.danyeoolgae.entity;
 
 import java.util.Set;
 
-/** PLANNED → ACTIVE → ENDED → ANALYZING → ANALYZED, 실패는 FAILED(재처리 가능). 업로드 모드는 PLANNED → ENDED. */
+/** PLANNED → ACTIVE → ENDED → ANALYZING → ANALYZED, 실패는 FAILED. ANALYZED와 FAILED는 다시 분석하면 ENDED로 돌아간다. 업로드 모드는 PLANNED → ENDED. */
 public enum SessionStatus {
     PLANNED, ACTIVE, ENDED, ANALYZING, ANALYZED, FAILED;
 
@@ -12,8 +12,8 @@ public enum SessionStatus {
             case ACTIVE -> next == ENDED;
             case ENDED -> next == ANALYZING;
             case ANALYZING -> Set.of(ANALYZED, FAILED).contains(next);
-            case FAILED -> next == ANALYZING;
-            case ANALYZED -> false;
+            case FAILED -> Set.of(ANALYZING, ENDED).contains(next);
+            case ANALYZED -> next == ENDED;
         };
     }
 }

@@ -18,6 +18,9 @@ public interface VideoStorage {
     /** 완료. 파트 ETag가 맞지 않으면 {@link EtagMismatchException}. */
     void complete(String objectKey, String uploadId, List<Part> parts);
 
+    /** 지금까지 저장소에 다 올라간 파트. 번호순. */
+    List<Part> listParts(String objectKey, String uploadId);
+
     /** 진행 중인 업로드를 중단하고 올라간 파트를 정리한다. */
     void abort(String objectKey, String uploadId);
 

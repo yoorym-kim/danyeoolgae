@@ -1,7 +1,9 @@
 package com.danyeoolgae.controller;
 
+import com.danyeoolgae.entity.OutboxEvent;
 import com.danyeoolgae.entity.Session;
 import com.danyeoolgae.entity.SessionMetrics;
+import com.danyeoolgae.repository.OutboxRepository;
 import com.danyeoolgae.repository.SessionMetricsRepository;
 import com.danyeoolgae.entity.SessionPet;
 import com.danyeoolgae.entity.SessionStatus;
@@ -11,6 +13,7 @@ import com.danyeoolgae.repository.SessionRepository;
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
+import com.danyeoolgae.service.EventStream;
 import com.danyeoolgae.service.SessionEventService;
 import com.danyeoolgae.service.TrackService;
 import com.danyeoolgae.service.ZoneService;
@@ -37,6 +40,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,12 +59,17 @@ public class SessionController {
     private final Clock clock;
     private final TrackService trackService;
     private final ZoneService zones;
+    private final OutboxRepository outbox;
+    private final ApplicationEventPublisher events;
     static final int CLOCK_SKEW_MINUTES = 5; // 기기 시계 오차 허용
     static final String STARTED_AT = "세션 시작 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss, 소수 초가 붙을 수 있음)";
 
     public SessionController(SessionRepository sessions, SessionPetRepository sessionPets, SceneRepository scenes,
                              PetRepository pets, CurrentHousehold household, SessionEventService eventService,
-                             SessionMetricsRepository metrics, Clock clock, TrackService trackService, ZoneService zones) {
+                             SessionMetricsRepository metrics, Clock clock, TrackService trackService, ZoneService zones,
+                             OutboxRepository outbox, ApplicationEventPublisher events) {
+        this.outbox = outbox;
+        this.events = events;
         this.zones = zones;
         this.trackService = trackService;
         this.sessions = sessions;
@@ -132,6 +141,26 @@ public class SessionController {
             && trackService.withTracks(List.of(id)).contains(id);
         return ApiResponse.ok(new SessionDetail(s.getId(), s.getStatus(), s.getProgress(), s.getMode(), s.getModelVersion(), s.getStartedAt(),
             needsAssignment, petIds, petGrades(rows)));
+    }
+
+    /** S007 올려 둔 영상을 다시 분석한다. 끝나면 이전 결과를 바꾸고, 실패하면 이전 결과를 그대로 둔다. */
+    @PostMapping("/{id}/reanalyze")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Transactional
+    public ApiResponse<SessionCreated> reanalyze(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        Session s = sessions.lock(id, household.idOf(userId))
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
+        if (s.getStatus() != SessionStatus.ANALYZED && s.getStatus() != SessionStatus.FAILED) {
+            throw new ApiException(HttpStatus.CONFLICT, "INVALID_SESSION_STATE", "분석이 끝난 세션만 다시 분석할 수 있습니다.");
+        }
+        if (s.getFilesDeletedAt() != null) {
+            throw new ApiException(HttpStatus.GONE, "VIDEO_EXPIRED", "보관 기간이 지나 영상이 지워졌습니다.");
+        }
+        s.moveTo(SessionStatus.ENDED);
+        s.setProgress(0.0);
+        outbox.save(OutboxEvent.analysisRequested(s));
+        events.publishEvent(EventStream.SessionChanged.of(s));
+        return ApiResponse.ok(new SessionCreated(s.getId(), s.getStatus()));
     }
 
     @GetMapping("/{id}/events")

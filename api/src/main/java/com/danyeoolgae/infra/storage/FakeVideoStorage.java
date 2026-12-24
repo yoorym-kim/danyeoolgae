@@ -1,6 +1,9 @@
 package com.danyeoolgae.infra.storage;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -8,6 +11,9 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "app.storage.type", havingValue = "fake")
 public class FakeVideoStorage implements VideoStorage {
+    /** uploadId → 1번부터 몇 개까지 올라갔는지. 테스트에서 정한다. */
+    public final Map<String, Integer> uploaded = new ConcurrentHashMap<>();
+
     public static String etagOf(String uploadId, int partNumber) { return "etag-" + uploadId + "-" + partNumber; }
 
     @Override
@@ -32,6 +38,11 @@ public class FakeVideoStorage implements VideoStorage {
                 throw new EtagMismatchException("part " + p.partNumber());
             }
         }
+    }
+
+    @Override
+    public List<Part> listParts(String objectKey, String uploadId) {
+        return IntStream.rangeClosed(1, uploaded.getOrDefault(uploadId, 0)).mapToObj(n -> new Part(n, etagOf(uploadId, n))).toList();
     }
 
     @Override

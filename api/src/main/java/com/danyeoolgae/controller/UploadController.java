@@ -9,6 +9,7 @@ import com.danyeoolgae.repository.SessionRepository;
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
+import com.danyeoolgae.service.EventStream.SessionChanged;
 import com.danyeoolgae.infra.storage.EtagMismatchException;
 import com.danyeoolgae.infra.storage.VideoStorage;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -23,6 +24,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,8 +42,11 @@ public class UploadController {
     private final OutboxRepository outbox;
     private final VideoStorage storage;
     private final CurrentHousehold household;
+    private final ApplicationEventPublisher events;
 
-    public UploadController(SessionRepository sessions, OutboxRepository outbox, VideoStorage storage, CurrentHousehold household) {
+    public UploadController(SessionRepository sessions, OutboxRepository outbox, VideoStorage storage, CurrentHousehold household,
+                            ApplicationEventPublisher events) {
+        this.events = events;
         this.sessions = sessions;
         this.outbox = outbox;
         this.storage = storage;
@@ -54,6 +59,10 @@ public class UploadController {
     public record CompleteRequest(@NotEmpty @Valid List<PartIn> parts) {}
 
     public record UploadStarted(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String uploadId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int partSize, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalParts) {}
+    public record StoredPart(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int partNumber, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String etag) {}
+    public record UploadProgress(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String uploadId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int partSize, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalParts,
+                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<StoredPart> uploadedParts,
+                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "아직 올리지 않은 가장 앞 파트. 다 올렸으면 null") Integer nextPart) {}
     public record PartUrl(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int partNumber, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String url, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int expiresIn) {}
     public record PartUrls(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PartUrl> urls) {}
     public record UploadCompleted(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean duplicate) {}
@@ -76,6 +85,18 @@ public class UploadController {
         String uploadId = storage.start(key, r.contentType());
         s.startUpload(key, uploadId, r.contentType(), r.sizeBytes(), PART_SIZE, total);
         return ApiResponse.ok(new UploadStarted(uploadId, PART_SIZE, total));
+    }
+
+    /** S004 저장소에 실제로 올라간 파트. 이어 올리는 화면은 자기 기록보다 이 값을 믿는다. */
+    @GetMapping
+    public ApiResponse<UploadProgress> progress(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        Session s = find(userId, id);
+        if (s.getStatus() != SessionStatus.PLANNED || s.getUploadId() == null) throw uploadNotFound();
+        List<StoredPart> parts = storage.listParts(s.getObjectKey(), s.getUploadId()).stream()
+            .map(p -> new StoredPart(p.partNumber(), p.etag())).toList();
+        Set<Integer> done = parts.stream().map(StoredPart::partNumber).collect(Collectors.toSet());
+        Integer next = IntStream.rangeClosed(1, s.getTotalParts()).filter(n -> !done.contains(n)).boxed().findFirst().orElse(null);
+        return ApiResponse.ok(new UploadProgress(s.getUploadId(), s.getPartSize(), s.getTotalParts(), parts, next));
     }
 
     @PostMapping("/part-urls")
@@ -119,8 +140,8 @@ public class UploadController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "ETAG_MISMATCH", "파트 ETag가 맞지 않습니다. 해당 파트를 다시 올려 주세요.");
         }
         s.moveTo(SessionStatus.ENDED);
-        outbox.save(new OutboxEvent("ANALYSIS_REQUESTED",
-            "{\"sessionId\":" + s.getId() + ",\"objectKey\":\"" + s.getObjectKey() + "\"}"));
+        outbox.save(OutboxEvent.analysisRequested(s));
+        events.publishEvent(SessionChanged.of(s));
         return ApiResponse.ok(new UploadCompleted(s.getId(), s.getStatus(), false));
     }
 
@@ -128,7 +149,7 @@ public class UploadController {
     @Transactional
     public ApiResponse<Void> cancel(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         Session s = find(userId, id);
-        if (s.getUploadId() == null) throw new ApiException(HttpStatus.NOT_FOUND, "UPLOAD_NOT_FOUND", "진행 중인 업로드가 없습니다.");
+        if (s.getUploadId() == null) throw uploadNotFound();
         if (s.getStatus() != SessionStatus.PLANNED) throw invalidState();
         storage.abort(s.getObjectKey(), s.getUploadId());
         s.clearUpload();
@@ -138,6 +159,10 @@ public class UploadController {
     private Session find(Long userId, Long id) {
         return sessions.findByIdAndHouseholdId(id, household.idOf(userId))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
+    }
+
+    private ApiException uploadNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "UPLOAD_NOT_FOUND", "진행 중인 업로드가 없습니다.");
     }
 
     private ApiException invalidState() {
