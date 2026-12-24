@@ -11,12 +11,14 @@ import com.danyeoolgae.service.DataCleanup;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,6 +47,24 @@ public class UserController {
                      @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "카카오로 가입했으면 false") boolean hasPassword) {}
     public record UpdateMe(@NotBlank String nickname) {}
     public record Withdraw(@Schema(nullable = true, description = "hasPassword가 false면 비운다") String password) {}
+
+    /** 꺼도 이미 받은 알림은 남고, 분석 결과와 리포트는 그대로 볼 수 있다. */
+    public record NotificationSettings(@NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "분석 완료·실패") Boolean analysis,
+                                       @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "평소와 다른 기록") Boolean deviation) {}
+
+    /** N005 받을 알림 종류. */
+    @GetMapping("/notification-settings")
+    public ApiResponse<NotificationSettings> notificationSettings(@AuthenticationPrincipal Long userId) {
+        User u = find(userId);
+        return ApiResponse.ok(new NotificationSettings(u.isNotifyAnalysis(), u.isNotifyDeviation()));
+    }
+
+    @PutMapping("/notification-settings")
+    @Transactional
+    public ApiResponse<NotificationSettings> updateNotificationSettings(@AuthenticationPrincipal Long userId, @Valid @RequestBody NotificationSettings r) {
+        find(userId).setNotifications(r.analysis(), r.deviation());
+        return ApiResponse.ok(r);
+    }
 
     @GetMapping
     public ApiResponse<Me> me(@AuthenticationPrincipal Long userId) {
