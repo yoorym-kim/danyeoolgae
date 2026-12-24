@@ -140,7 +140,7 @@ public class PushService {
         byUser.forEach((userId, list) -> {
             List<Due> held = list.stream().filter(Due::held).toList();
             List<Message> messages = new ArrayList<>();
-            if (held.size() >= 2) messages.add(new Message("새 알림 " + held.size() + "개", "조용한 시간 동안 온 소식이에요.", "/", "quiet"));
+            if (held.size() >= 2) messages.add(new Message("새 알림 " + held.size() + "개", "조용한 시간 동안 온 소식이에요.", "/notifications", "quiet"));
             else held.forEach(d -> messages.add(message(d)));
             list.stream().filter(d -> !d.held).forEach(d -> messages.add(message(d)));
             for (Message m : messages) {
@@ -152,7 +152,7 @@ public class PushService {
 
     private static Message message(Due d) {
         String whose = d.pet == null ? "" : d.pet + "의 ";
-        String url = d.sessionId == null ? "/" : "/sessions/" + d.sessionId, tag = "notification-" + d.id;
+        String url = d.sessionId == null ? "/sessions" : "/sessions/" + d.sessionId, tag = "notification-" + d.id;
         return switch (d.type) {
             case "ANALYSIS_DONE" -> new Message("분석이 끝났어요", whose + "외출 기록을 확인해 보세요.", url, tag);
             case "ANALYSIS_FAILED" -> new Message("분석하지 못했어요", whose + "외출 기록에서 다시 시도할 수 있어요.", url, tag);

@@ -221,7 +221,7 @@ class PushFlowTest {
         JsonNode m = om.readTree(open(phone, r.body));
         assertEquals("분석이 끝났어요", m.path("title").asText());
         assertEquals("보리의 외출 기록을 확인해 보세요.", m.path("body").asText());
-        assertEquals("/", m.path("url").asText());
+        assertEquals("/sessions", m.path("url").asText());
         assertEquals(List.of("title", "body", "url", "tag"), names(m));
         assertThrows(Exception.class, () -> open(laptop, r.body)); // 다른 브라우저는 풀 수 없다
 
