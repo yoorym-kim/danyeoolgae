@@ -120,7 +120,7 @@ class ReportContractTest {
     }
 
     private static String extend(int streak) {
-        return "{\"type\":\"EXTEND\",\"plannedMinutes\":15,\"text\":\"안정 상태가 " + streak + "회 이어졌습니다. 외출 시간을 조금 늘려볼 수 있어요.\"}";
+        return "{\"type\":\"EXTEND\",\"plannedMinutes\":15,\"text\":\"안정 상태가 " + streak + "회 이어졌어요. 외출 시간을 조금 늘려 볼 수 있어요.\",\"steps\":[\"다음 외출은 15분쯤으로 잡아 보세요.\",\"이번에 편안했던 환경을 그대로 유지해 주세요. 물과 좋아하는 장난감도 챙겨 주세요.\",\"늘린 뒤에 불안 신호가 커지면 이번 길이(10분)로 돌아가면 돼요.\",\"카메라를 같은 자리에 두고 찍으면 이번 기록과 비교하기 쉬워요.\"]}";
     }
 
     @Test
@@ -133,7 +133,7 @@ class ReportContractTest {
         assertData(base + ids[0] + "/report", report("\"sessionId\":#1,\"petId\":#PET,\"grade\":\"STABLE\",\"anxietyIndex\":0,\"learning\":true",
             bars("0.0", "null"), "[{\"zone\":\"러그\",\"seconds\":600}]", "0",
             "{\"previousSessionId\":null,\"anxietyIndexDelta\":null,\"changes\":[],\"previous\":null}",
-            "{\"type\":\"KEEP\",\"plannedMinutes\":10,\"text\":\"같은 길이로 한 번 더 해 보세요.\"}"));
+            "{\"type\":\"KEEP\",\"plannedMinutes\":10,\"text\":\"같은 길이로 한 번 더 해 보세요.\",\"steps\":[\"다음 외출도 10분쯤으로 해 보세요.\",\"이번에 편안했던 환경을 그대로 유지해 주세요. 물과 좋아하는 장난감도 챙겨 주세요.\",\"기록이 3회 쌓이면 이 아이의 평소와 비교해 드려요. 지금은 1회예요.\",\"카메라를 같은 자리에 두고 찍으면 이번 기록과 비교하기 쉬워요.\"]}"));
 
         assertData(base + ids[3] + "/summary", "{\"sessionId\":#4,\"petId\":#PET,\"grade\":\"STABLE\",\"learning\":false,\"metrics\":" + ZERO_METRICS
             + ",\"anxietyIndex\":20,\"suggestion\":{\"type\":\"EXTEND\"}}");
@@ -149,7 +149,7 @@ class ReportContractTest {
         assertData(base + ids[4] + "/report", report("\"sessionId\":#5,\"petId\":#PET,\"grade\":\"UNKNOWN\",\"anxietyIndex\":null,\"learning\":false",
             bars("1.0", "null").replace("\"onsetEarliness\",\"value\":1.0", "\"onsetEarliness\",\"value\":0.0"), "[]", "null",
             "{\"previousSessionId\":#4,\"anxietyIndexDelta\":null,\"changes\":[],\"previous\":{\"sessionId\":#4,\"startedAt\":\"2026-03-10T10:00:00\",\"grade\":\"STABLE\",\"anxietyIndex\":20,\"durationSec\":600,\"calmAfterSec\":0,\"anxietyOnsetSec\":null}}",
-            "{\"type\":\"NONE\",\"text\":\"행동이 충분히 인식되지 않아 제안을 드리기 어려워요. 영상의 각도와 밝기를 확인해 주세요.\"}"));
+            "{\"type\":\"NONE\",\"text\":\"행동이 충분히 인식되지 않아 제안을 드리기 어려워요. 영상의 각도와 밝기를 확인해 주세요.\",\"steps\":[\"아이가 자주 머무는 곳이 화면 가운데에 오게 카메라를 옮겨 주세요.\",\"커튼이나 조명으로 화면이 너무 어둡거나 역광이 되지 않게 해 주세요.\",\"나가기 전에 짧게 찍어 아이가 잘 보이는지 확인해 주세요.\"]}"));
     }
 
     @Test
@@ -204,7 +204,7 @@ class ReportContractTest {
     private static String item(int n, String status, String grade, String day) {
         return "{\"sessionId\":#" + n + ",\"petIds\":[#PET],\"status\":\"" + status + "\",\"grade\":" + grade
             + ",\"startedAt\":\"2026-03-" + day + "T10:00:00\",\"needsAssignment\":false,\"petGrades\":"
-            + (grade.equals("null") ? "[]" : "[{\"petId\":#PET,\"grade\":" + grade + "}]") + "}";
+            + (grade.equals("null") ? "[]" : "[{\"petId\":#PET,\"grade\":" + grade + "}]") + ",\"durationSec\":" + (grade.equals("null") ? "null" : "600") + "}";
     }
 
     @Test
@@ -227,11 +227,11 @@ class ReportContractTest {
         assertFields(docs, "Comparison", "previousSessionId,anxietyIndexDelta,changes,previous");
         assertFields(docs, "PreviousSession", "sessionId,startedAt,grade,anxietyIndex,durationSec,calmAfterSec,anxietyOnsetSec");
         assertFields(docs, "ZoneChange", "zone,note");
-        assertFields(docs, "Recommendation", "type,plannedMinutes,text");
+        assertFields(docs, "Recommendation", "type,plannedMinutes,text,steps");
         assertFields(docs, "Progress", "points");
         assertFields(docs, "ProgressPoint", "weekStart,date,sessions,avgAnxietyOnsetSec,avgAnxietyIndex,stableRatio");
         assertFields(docs, "PageDto", "items,page,totalElements");
-        assertFields(docs, "Item", "sessionId,petIds,status,grade,startedAt,needsAssignment,petGrades");
+        assertFields(docs, "Item", "sessionId,petIds,status,grade,startedAt,needsAssignment,petGrades,durationSec");
 
         JsonNode schemas = docs.at("/components/schemas");
         assertEquals(om.readTree("[\"STABLE\",\"MILD\",\"ANXIOUS\",\"UNKNOWN\"]"), schemas.at("/Item/properties/grade/enum"));

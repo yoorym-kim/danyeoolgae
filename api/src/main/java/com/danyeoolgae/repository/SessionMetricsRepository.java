@@ -39,6 +39,20 @@ public interface SessionMetricsRepository extends JpaRepository<SessionMetrics, 
         + " order by s.startedAt desc, s.id desc")
     List<SessionMetrics> earlier(@Param("petId") Long petId, @Param("startedAt") LocalDateTime startedAt, @Param("sessionId") Long sessionId);
 
+    /** 이 시각부터 시작한 외출의 지표를 오래된 순으로. */
+    @Query("select m from SessionMetrics m, Session s where m.sessionId = s.id and m.petId = :petId and m.anxietyIndex is not null"
+        + " and s.startedAt >= :from order by s.startedAt, s.id")
+    List<SessionMetrics> scoredFrom(@Param("petId") Long petId, @Param("from") LocalDateTime from);
+
+    /** 이 시각 전에 시작한 외출의 지표를 최신순으로. */
+    @Query("select m from SessionMetrics m, Session s where m.sessionId = s.id and m.petId = :petId and m.anxietyIndex is not null"
+        + " and s.startedAt < :from order by s.startedAt desc, s.id desc")
+    List<SessionMetrics> earlierThan(@Param("petId") Long petId, @Param("from") LocalDateTime from);
+
+    @Query("select count(m) from SessionMetrics m, Session s where m.sessionId = s.id and m.petId = :petId and m.anxietyIndex is not null"
+        + " and s.id <> :sessionId and s.startedAt between :from and :to")
+    long countBetween(@Param("petId") Long petId, @Param("sessionId") Long sessionId, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
     /** 기간 안(세션 시작 시각 기준)에서 점수가 있는 세션의 지표와 시작 시각. */
     @Query("select m, s.startedAt from SessionMetrics m, Session s where m.sessionId = s.id and m.petId = :petId"
         + " and m.anxietyIndex is not null and s.startedAt >= :from and s.startedAt < :to order by s.startedAt")

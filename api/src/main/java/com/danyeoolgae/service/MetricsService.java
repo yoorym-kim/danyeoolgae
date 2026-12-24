@@ -15,6 +15,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +79,27 @@ public class MetricsService {
                 .filter(e -> e.getValue() >= DEVIATION_Z)
                 .ifPresent(e -> notifications.baselineDeviation(session.getHouseholdId(), session.getId(), petId, e.getKey(), e.getValue()));
         }
+    }
+
+    /**
+     * 외출 하나의 시작 시각을 before에서 after로 옮긴 뒤에 부른다. 그 사이에 이 아이의 다른 외출이 있으면 순서가 바뀐 것이므로,
+     * 앞선 시각부터 차례로 점수를 다시 매긴다. 지표 자체는 영상에서 나온 값이라 그대로다.
+     */
+    public boolean reordered(SessionMetrics moved, LocalDateTime before, LocalDateTime after) {
+        if (moved.getAnxietyIndex() == null) return false;
+        LocalDateTime from = before.isBefore(after) ? before : after, to = before.isBefore(after) ? after : before;
+        List<SessionMetrics> all = repo.scoredFrom(moved.getPetId(), from);
+        if (repo.countBetween(moved.getPetId(), moved.getSessionId(), from, to) == 0) return false;
+        List<Features> past = new ArrayList<>();
+        repo.earlierThan(moved.getPetId(), from).forEach(m -> past.add(m.toFeatures(Map.of())));
+        for (SessionMetrics m : all) {
+            Features f = m.toFeatures(Map.of());
+            AnxietyScorer.Baseline baseline = AnxietyScorer.baselineOf(past);
+            AnxietyScorer.Score score = AnxietyScorer.score(f, baseline == null ? AnxietyScorer.GENERAL : baseline);
+            m.rescore(score.index(), score.grade(), baseline == null, baseline == null ? null : json(AnxietyScorer.asMap(baseline)));
+            past.add(0, f); // earlier()와 같이 최신순
+        }
+        return true;
     }
 
     public Map<String, Integer> zoneStay(SessionMetrics m) {

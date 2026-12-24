@@ -1,12 +1,12 @@
 package com.danyeoolgae.controller;
 
 import com.danyeoolgae.entity.Pet;
-import com.danyeoolgae.infra.storage.VideoStorage;
 import com.danyeoolgae.repository.PetRepository;
 
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
+import com.danyeoolgae.service.ImageStore;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,16 +18,12 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,19 +32,16 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/pets")
 public class PetController {
-    private static final Logger log = LoggerFactory.getLogger(PetController.class);
-    static final int MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-    static final int PHOTO_TTL = 3600;
     static final String NAME = "[가-힣a-zA-Z0-9 ]+";
     static final String NAME_MESSAGE = "이름은 한글, 영문, 숫자와 띄어쓰기만 쓸 수 있습니다.";
 
     private final PetRepository pets;
     private final CurrentHousehold household;
-    private final VideoStorage storage;
+    private final ImageStore images;
     private final Clock clock;
 
-    public PetController(PetRepository pets, CurrentHousehold household, VideoStorage storage, Clock clock) {
-        this.storage = storage;
+    public PetController(PetRepository pets, CurrentHousehold household, ImageStore images, Clock clock) {
+        this.images = images;
         this.clock = clock;
         this.pets = pets;
         this.household = household;
@@ -161,18 +154,11 @@ public class PetController {
     public ApiResponse<PetProfile> putPhoto(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                             @Parameter(hidden = true) HttpServletRequest request) throws IOException {
         Pet p = find(userId, id);
-        byte[] bytes = request.getInputStream().readNBytes(MAX_PHOTO_BYTES + 1);
-        if (bytes.length > MAX_PHOTO_BYTES) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "사진은 최대 2MB까지 올릴 수 있습니다.");
-        }
-        String ext = imageType(bytes);
-        if (ext == null) throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_TYPE", "jpg, png, webp 사진만 올릴 수 있습니다.");
         String old = p.getPhotoKey();
-        String key = "pets/" + p.getId() + "/" + UUID.randomUUID() + "." + ext;
-        storage.put(key, "jpg".equals(ext) ? "image/jpeg" : "image/" + ext, bytes);
+        String key = images.save("pets/" + p.getId() + "/", request.getInputStream());
         p.setPhotoKey(key);
         pets.save(p);
-        removeFile(old);
+        images.remove(old);
         return ApiResponse.ok(toProfile(p));
     }
 
@@ -182,27 +168,8 @@ public class PetController {
         String old = p.getPhotoKey();
         p.setPhotoKey(null);
         pets.save(p);
-        removeFile(old);
+        images.remove(old);
         return ApiResponse.ok(toProfile(p));
-    }
-
-    /** 이전 파일을 못 지워도 사진 변경은 성공이다. */
-    private void removeFile(String key) {
-        if (key == null) return;
-        try {
-            storage.delete(key);
-        } catch (RuntimeException e) {
-            log.warn("이전 사진을 지우지 못했습니다: {}", key, e);
-        }
-    }
-
-    /** 요청 헤더가 아니라 파일 앞부분으로 형식을 확인한다. 아니면 null. */
-    private static String imageType(byte[] b) {
-        if (b.length < 12) return null;
-        String head = new String(b, 0, 12, StandardCharsets.ISO_8859_1);
-        if (head.startsWith("\u00ff\u00d8\u00ff")) return "jpg";
-        if (head.startsWith("\u0089PNG\r\n")) return "png";
-        return head.startsWith("RIFF") && head.startsWith("WEBP", 8) ? "webp" : null;
     }
 
     private Pet find(Long userId, Long id) {
@@ -212,8 +179,7 @@ public class PetController {
 
     private PetProfile toProfile(Pet p) {
         // 예전에 요청으로 받던 임의 키가 남아 있어도 이 아이의 사진 폴더 밖은 서명하지 않는다
-        String key = p.getPhotoKey();
-        String url = key != null && key.startsWith("pets/" + p.getId() + "/") ? storage.presignGet(key, PHOTO_TTL) : null;
+        String url = images.url("pets/" + p.getId() + "/", p.getPhotoKey());
         return new PetProfile(p.getId(), p.getName(), p.getSpecies(), p.getBreed(), p.getBirthDate(),
             p.getAgeYears(), p.getWeightKg(), p.getNeutered(), url, p.isDeleted(), p.getSex());
     }

@@ -14,8 +14,10 @@ public interface ShareLinkRepository extends JpaRepository<ShareLink, Long> {
     Optional<ShareLink> findByTokenHash(String tokenHash);
     @Modifying
     @Query("update ShareLink l set l.revokedAt = :now where l.revokedAt is null"
-        + " and l.reportId in (select r.id from ShareReport r where r.householdId = :hid)")
+        + " and (l.reportId in (select r.id from ShareReport r where r.householdId = :hid)"
+        + " or l.sessionId in (select s.id from Session s where s.householdId = :hid))")
     void revokeAll(@Param("hid") Long householdId, @Param("now") LocalDateTime now);
 
     List<ShareLink> findByReportIdOrderByIdDesc(Long reportId);
+    List<ShareLink> findBySessionIdAndPetIdOrderByIdDesc(Long sessionId, Long petId);
 }
