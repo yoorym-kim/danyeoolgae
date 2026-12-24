@@ -7,7 +7,7 @@
 
 ## 실행
 - API(내 PC, AWS 없이): `api/`에서 `./gradlew bootRun --args='--spring.profiles.active=local'`(Windows는 `.\gradlew.bat`). 메모리 DB라 끄면 데이터가 사라진다.
-- 시연 데이터: API를 띄운 뒤 레포 루트에서 `node infra/local-demo.mjs`. 리포트에서 영상 재생까지 보려면 `node infra/local-demo.mjs 영상.mp4`(30분 안팎).
+- 시연 데이터: API를 띄운 뒤 레포 루트에서 `node infra/local-demo.mjs`. 리포트에서 영상 재생까지 보려면 `node infra/local-demo.mjs 영상.mp4`(30분 안팎). 배포한 사이트의 테스트 계정은 `infra/demo-account.mjs`(방법은 `docs/deploy.md`).
 - 테스트: `api/`에서 `./gradlew test`, `worker/`에서 `python -m pytest -q`.
 - 화면은 프론트 레포에서 `npm run dev`.
 
