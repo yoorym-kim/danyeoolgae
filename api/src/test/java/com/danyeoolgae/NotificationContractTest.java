@@ -11,6 +11,7 @@ import com.danyeoolgae.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -67,7 +68,7 @@ class NotificationContractTest {
         long deviation = notifications.save(new Notification(user, household, "BASELINE_DEVIATION", null, pet, "pacingScore", 2.5, at)).getId();
 
         assertEquals(expected("{\"items\":["
-            + item(deviation, "BASELINE_DEVIATION", pet) + "," + item(failed, "ANALYSIS_FAILED", null) + "," + item(done, "ANALYSIS_DONE", pet)
+            + item(deviation, "BASELINE_DEVIATION", pet, "\"pacingScore\"") + "," + item(failed, "ANALYSIS_FAILED", null, "null") + "," + item(done, "ANALYSIS_DONE", pet, "null")
             + "],\"page\":0,\"totalElements\":3}"), maskCreatedAt(send(get("/api/v1/users/me/notifications"), null)));
         assertEquals(expected("{\"items\":[{\"alertId\":" + deviation + ",\"reason\":\"BASELINE_DEVIATION\",\"metric\":\"pacingScore\","
                 + "\"zScore\":2.5,\"sessionId\":null,\"createdAt\":\"T\"}],\"page\":0,\"totalElements\":1}"),
@@ -92,6 +93,9 @@ class NotificationContractTest {
                 JsonNode latest = send(get("/api/v1/users/me/notifications"), null).at("/data/items/0");
                 assertEquals(ok ? "ANALYSIS_DONE" : "ANALYSIS_FAILED", latest.path("type").asText());
                 assertEquals(sid, latest.path("sessionId").asLong());
+                // 누구 것인지 정할 수 없어도 함께 나온 아이의 이름은 모두 알려 준다
+                assertEquals(pets.contains(",") ? List.of("보리", "콩이") : List.of("콩이"), latest.path("pets").findValuesAsText("name"));
+                assertTrue(latest.path("startedAt").asText().startsWith("20"), latest.toString());
                 if (pets.contains(",")) assertTrue(latest.path("petId").isNull(), latest.toString());
                 else assertEquals(b, latest.path("petId").asLong(), latest.toString());
             }
@@ -111,15 +115,16 @@ class NotificationContractTest {
                 : "{\"reason\":\"oom\",\"attempt\":3}"));
     }
 
-    private String item(long id, String type, Long petId) {
-        return "{\"notificationId\":" + id + ",\"type\":\"" + type + "\",\"sessionId\":null,\"petId\":" + petId + ",\"createdAt\":\"T\",\"read\":false,\"date\":null,\"sessions\":null}";
+    private String item(long id, String type, Long petId, String metric) {
+        return "{\"notificationId\":" + id + ",\"type\":\"" + type + "\",\"sessionId\":null,\"petId\":" + petId + ",\"createdAt\":\"T\",\"read\":false,\"date\":null,\"sessions\":null,\"pets\":["
+            + (petId == null ? "" : "{\"petId\":" + petId + ",\"name\":\"보리\",\"grade\":null}") + "],\"startedAt\":null,\"durationSec\":null,\"metric\":" + metric + "}";
     }
 
     @Test
     void N008_N001_openApiExposesFieldsEnumsAndNullable() throws Exception {
         JsonNode schemas = send(get("/api/v1/docs"), null).at("/components/schemas");
         assertFields(schemas, "NotificationPage", "items,page,totalElements");
-        assertFields(schemas, "NotificationItem", "notificationId,type,sessionId,petId,createdAt,read,date,sessions");
+        assertFields(schemas, "NotificationItem", "notificationId,type,sessionId,petId,createdAt,read,date,sessions,pets,startedAt,durationSec,metric");
         assertFields(schemas, "AlertPage", "items,page,totalElements");
         assertFields(schemas, "Alert", "alertId,reason,metric,zScore,sessionId,createdAt");
         assertEquals(om.readTree("[\"ANALYSIS_DONE\",\"ANALYSIS_FAILED\",\"BASELINE_DEVIATION\",\"DAILY_DIGEST\"]"), schemas.at("/NotificationItem/properties/type/enum"));
