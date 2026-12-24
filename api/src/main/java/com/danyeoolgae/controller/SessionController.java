@@ -107,6 +107,7 @@ public class SessionController {
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean needsAssignment,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Long> petIds,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PetGrade> petGrades) {}
+    public enum Sort { LATEST, OLDEST, ANXIETY_HIGH, ANXIETY_LOW }
     public record PetGrade(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId,
                            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade) {}
     public record Item(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Long> petIds, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status,
@@ -220,6 +221,7 @@ public class SessionController {
                                      @Parameter(description = "외출 시작일. 이날까지") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                      @Parameter(description = "외출 시간(분). 이만큼부터") @RequestParam(required = false) Integer minMinutes,
                                      @Parameter(description = "외출 시간(분). 이만큼까지. 30이면 30분 59초도 들어간다") @RequestParam(required = false) Integer maxMinutes,
+                                     @Parameter(description = "정렬. 불안지수로 세우면 점수가 없는 기록은 맨 뒤에 온다") @RequestParam(defaultValue = "LATEST") Sort sort,
                                      @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "20") int size) {
         int min = minMinutes == null ? 0 : minMinutes, max = maxMinutes == null ? MAX_MINUTES : maxMinutes;
@@ -227,7 +229,7 @@ public class SessionController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "외출 시간은 0분부터 " + MAX_MINUTES + "분 사이에서 시작이 끝보다 크지 않게 정해 주세요.");
         }
         Page<Session> p = sessions.search(household.idOf(userId), status, petId, (from == null ? EARLIEST : from).atStartOfDay(),
-            (to == null ? LATEST : to).plusDays(1).atStartOfDay(), minMinutes == null && maxMinutes == null, min * 60, (max + 1) * 60,
+            (to == null ? LATEST : to).plusDays(1).atStartOfDay(), minMinutes == null && maxMinutes == null, min * 60, (max + 1) * 60, sort.name(),
             PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
         List<Long> ids = p.getContent().stream().map(Session::getId).toList();
         Map<Long, List<Long>> petsBySession = sessionPets

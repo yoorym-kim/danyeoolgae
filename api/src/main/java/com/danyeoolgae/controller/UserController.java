@@ -8,10 +8,15 @@ import com.danyeoolgae.repository.UserRepository;
 import com.danyeoolgae.service.AuthService;
 import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.service.DataCleanup;
+import com.danyeoolgae.service.EmailCodes;
+import com.danyeoolgae.service.FeedbackService;
+import com.danyeoolgae.service.HouseholdService;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import org.springframework.http.HttpStatus;
@@ -20,9 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** M001 내 프로필과 처음 입력 단계의 완료 여부. */
@@ -36,8 +43,13 @@ public class UserController {
     private final CurrentHousehold household;
     private final AuthService auth;
     private final DataCleanup cleanup;
+    private final HouseholdService households;
+    private final FeedbackService feedback;
 
-    public UserController(UserRepository users, PetRepository pets, CurrentHousehold household, AuthService auth, DataCleanup cleanup) {
+    public UserController(UserRepository users, PetRepository pets, CurrentHousehold household, AuthService auth, DataCleanup cleanup,
+                          HouseholdService households, FeedbackService feedback) {
+        this.households = households;
+        this.feedback = feedback;
         this.users = users;
         this.pets = pets;
         this.household = household;
@@ -48,8 +60,14 @@ public class UserController {
     public record Me(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long userId,
                      @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "아직 정하지 않았으면 null") String nickname,
                      @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "반려동물을 한 번이라도 등록했고 닉네임도 정했다") boolean onboarded,
-                     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "카카오로 가입했으면 false") boolean hasPassword) {}
+                     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "카카오로 가입했으면 false") boolean hasPassword,
+                     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "카카오가 이메일을 주지 않았으면 null") String email,
+                     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"EMAIL", "KAKAO"}, description = "가입하고 로그인하는 방법") String loginType) {}
     public record UpdateMe(@NotBlank String nickname) {}
+    public record PasswordCode(@NotBlank String code) {}
+    public record ChangePassword(@NotBlank @Pattern(regexp = AuthController.PASSWORD) String password,
+                                 @NotBlank @Schema(description = "메일로 받은 코드") String emailCode) {}
+    public record SendFeedback(@NotBlank @Size(max = FeedbackService.MAX_LENGTH) String content) {}
     public record Withdraw(@Schema(nullable = true, description = "hasPassword가 false면 비운다") String password) {}
 
     /** 꺼도 이미 받은 알림은 남고, 분석 결과와 리포트는 그대로 볼 수 있다. */
@@ -118,11 +136,36 @@ public class UserController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "닉네임은 2~12자로 입력해 주세요.");
         }
         User u = find(userId);
-        u.setNickname(nickname);
+        households.rename(u, nickname);
         return ApiResponse.ok(toMe(u));
     }
 
-    /** M003 영상·캡처·사진은 바로, 계정 정보는 30일 뒤에 지운다. 함께하는 가족이 있으면 기록과 파일은 남는다. 파일을 못 지워도 탈퇴는 끝나며 정리 작업이 다시 지운다. */
+    /** M001 비밀번호를 바꾸기 전에 가입한 이메일로 인증코드를 보낸다. */
+    @PostMapping("/password/email-code")
+    public ApiResponse<EmailCodes.Sent> sendPasswordCode(@AuthenticationPrincipal Long userId) {
+        return ApiResponse.ok(auth.sendPasswordCode(userId));
+    }
+
+    @PostMapping("/password/email-code/verify")
+    public ApiResponse<EmailCodes.Verified> verifyPasswordCode(@AuthenticationPrincipal Long userId, @Valid @RequestBody PasswordCode r) {
+        return ApiResponse.ok(auth.verifyPasswordCode(userId, r.code()));
+    }
+
+    /** 다른 기기는 모두 로그아웃되고, 이 기기는 돌려준 토큰으로 계속 쓴다. */
+    @PutMapping("/password")
+    public ApiResponse<AuthService.Tokens> changePassword(@AuthenticationPrincipal Long userId, @Valid @RequestBody ChangePassword r) {
+        return ApiResponse.ok(auth.changePassword(userId, r.password(), r.emailCode()));
+    }
+
+    /** 개발자에게 한 마디. 보낸 사람과 함께 저장한다. */
+    @PostMapping("/feedback")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<Void> sendFeedback(@AuthenticationPrincipal Long userId, @Valid @RequestBody SendFeedback r) {
+        feedback.save(userId, r.content().strip());
+        return ApiResponse.ok(null);
+    }
+
+    /** M003 영상·캡처·사진은 바로, 계정 정보는 30일 뒤에 지운다. 함께하는 사람이 있으면 기록과 파일은 남는다. 파일을 못 지워도 탈퇴는 끝나며 정리 작업이 다시 지운다. */
     @DeleteMapping
     public ApiResponse<Void> withdraw(@AuthenticationPrincipal Long userId, @Valid @RequestBody Withdraw r) {
         Long closed = auth.withdraw(userId, r.password());
@@ -132,7 +175,8 @@ public class UserController {
 
     /** 삭제한 아이도 센다. 다 지운 사용자를 처음 화면으로 돌려보내지 않는다. */
     private Me toMe(User u) {
-        return new Me(u.getId(), u.getNickname(), u.getNickname() != null && pets.existsByHouseholdId(household.idOf(u.getId())), u.getPasswordHash() != null);
+        return new Me(u.getId(), u.getNickname(), u.getNickname() != null && pets.existsByHouseholdId(household.idOf(u.getId())), u.getPasswordHash() != null,
+            u.getEmail(), u.isKakao() ? "KAKAO" : "EMAIL");
     }
 
     private User find(Long userId) {

@@ -153,6 +153,38 @@ class OutingFlowTest {
         }
     }
 
+    @Test
+    void S006_listIsSortedByDateOrAnxiety() throws Exception {
+        Home h = home("of10@example.com");
+        long middle = analyzed(h, "01", 60), calm = analyzed(h, "02", 0), high = analyzed(h, "03", 500);
+        long waiting = create(h, "2026-03-04T10:00:00", "").data().path("sessionId").asLong();
+        send(h.token, post("/api/v1/sessions/" + waiting + "/upload"), "{\"contentType\":\"video/mp4\",\"sizeBytes\":5}");
+        // 점수가 겹쳐도 순서가 정해지게 정해 둔다
+        for (long[] s : new long[][] {{middle, 40}, {calm, 10}, {high, 90}}) jdbc.update("update session_metrics set anxiety_index = ? where session_id = ?", s[1], s[0]);
+
+        assertEquals(List.of(waiting, high, calm, middle), order(h, ""));
+        assertEquals(List.of(waiting, high, calm, middle), order(h, "?sort=LATEST"));
+        assertEquals(List.of(middle, calm, high, waiting), order(h, "?sort=OLDEST"));
+        assertEquals(List.of(high, middle, calm, waiting), order(h, "?sort=ANXIETY_HIGH"), "점수가 없는 기록은 맨 뒤");
+        assertEquals(List.of(calm, middle, high, waiting), order(h, "?sort=ANXIETY_LOW&petId=" + h.pet));
+        assertEquals(List.of(middle), order(h, "?sort=ANXIETY_HIGH&size=1&page=1"));
+
+        // 여러 마리가 나온 외출은 고른 아이의 점수로, 고르지 않았으면 높은 점수로 세운다
+        long other = send(h.token, post("/api/v1/pets"), "{\"name\":\"초코\",\"species\":\"DOG\"}").data().path("petId").asLong();
+        jdbc.update("insert into session_pets(session_id, pet_id) values (?, ?)", calm, other);
+        jdbc.update("insert into session_metrics(session_id, pet_id, duration_sec, visible_sec, anxiety_index, grade, learning, zone_stay_json, created_at)"
+            + " values (?, ?, 600, 600, 99, 'ANXIOUS', false, '{}', now())", calm, other);
+        assertEquals(List.of(calm, high, middle, waiting), order(h, "?sort=ANXIETY_HIGH"));
+        assertEquals(List.of(high, middle, calm, waiting), order(h, "?sort=ANXIETY_HIGH&petId=" + h.pet));
+        assertEquals(400, send(h.token, get("/api/v1/sessions?sort=x"), null).status);
+    }
+
+    private List<Long> order(Home h, String query) throws Exception {
+        List<Long> out = new ArrayList<>();
+        send(h.token, get("/api/v1/sessions" + query), null).data().path("items").forEach(i -> out.add(i.path("sessionId").asLong()));
+        return out;
+    }
+
     private int count(Home h, String url) throws Exception { return send(h.token, get(url), null).data().path("totalElements").asInt(); }
 
     private List<String> scores(Home h, long... ids) throws Exception {

@@ -62,6 +62,9 @@ public class HouseholdController {
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "만료 시각. UTC 기준, 시간대 없음") LocalDateTime expiresAt) {}
     public record InvitePreview(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "초대한 사람의 닉네임") String inviter,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "만료 시각. UTC 기준, 시간대 없음") LocalDateTime expiresAt) {}
+    public record InviteCheck(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "참여할 수 없는 이유. 참여할 수 있으면 null",
+                                  allowableValues = {"OWN_INVITE", "ALREADY_MEMBER", "HOUSEHOLD_IN_USE", "NICKNAME_DUPLICATED"}) String blocked,
+                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "사용자에게 보여 줄 이유") String reason) {}
     public record Joined(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long householdId,
                          @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"MEMBER"}) String role) {}
     public record ChangeRole(@NotNull @Schema(allowableValues = {"OWNER", "MEMBER"}) @Pattern(regexp = "OWNER|MEMBER") String role) {}
@@ -78,11 +81,18 @@ public class HouseholdController {
         return ApiResponse.ok(new InviteCreated(publicUrl + "/invite/" + i.token(), i.expiresAt()));
     }
 
-    /** 로그인하지 않아도 볼 수 있다. 가족과 아이 정보는 주지 않는다. */
+    /** 로그인하지 않아도 볼 수 있다. 구성원과 아이 정보는 주지 않는다. */
     @GetMapping("/invites/{token}")
     public ApiResponse<InvitePreview> preview(@PathVariable String token) {
         HouseholdService.Preview p = service.preview(token);
         return ApiResponse.ok(new InvitePreview(p.inviter(), p.expiresAt()));
+    }
+
+    /** 로그인한 사람이 참여하기를 누르기 전에, 참여할 수 있는지 미리 알린다. */
+    @GetMapping("/invites/{token}/check")
+    public ApiResponse<InviteCheck> check(@AuthenticationPrincipal Long userId, @PathVariable String token) {
+        HouseholdService.Blocked b = service.check(userId, token);
+        return ApiResponse.ok(b == null ? new InviteCheck(null, null) : new InviteCheck(b.code(), b.message()));
     }
 
     @PostMapping("/invites/{token}/accept")

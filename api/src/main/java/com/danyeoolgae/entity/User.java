@@ -49,6 +49,7 @@ public class User {
     public LocalDateTime getTermsAgreedAt() { return termsAgreedAt; }
     /** 카카오로 가입했으면 null. */
     public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String hash) { this.passwordHash = hash; }
     /** 가입 직후에는 null. */
     public String getNickname() { return nickname; }
     /** N005 분석 완료·실패 알림을 받는지. */
