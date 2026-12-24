@@ -21,6 +21,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class SuggestionTest {
+    private static final String LOGIN_VALUE = "Aa1!" + java.util.UUID.randomUUID();
+
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;
 
@@ -33,7 +35,7 @@ class SuggestionTest {
     }
 
     private Home home(String email) throws Exception {
-        String login = "{\"email\":\"" + email + "\",\"password\":\"Passw0rd!\"";
+        String login = "{\"email\":\"" + email + "\",\"password\":\"" + LOGIN_VALUE + "\"";
         send(null, post("/api/v1/auth/signup"), login + ",\"nickname\":\"준호\"}");
         String t = send(null, post("/api/v1/auth/login"), login + "}").path("accessToken").asText();
         long scene = send(t, post("/api/v1/scenes"), "{\"name\":\"거실\"}").path("sceneId").asLong();
