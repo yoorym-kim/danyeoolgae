@@ -136,6 +136,25 @@ class OutingFlowTest {
         assertEquals(400, send(h.token, get("/api/v1/sessions?from=x"), null).status);
     }
 
+    @Test
+    void S006_listIsFilteredByOutingLength() throws Exception {
+        Home h = home("of9@example.com");
+        analyzed(h, "01", 60); // 10분
+        long waiting = create(h, "2026-03-02T10:00:00", "").data().path("sessionId").asLong();
+        send(h.token, post("/api/v1/sessions/" + waiting + "/upload"), "{\"contentType\":\"video/mp4\",\"sizeBytes\":5}");
+        String list = "/api/v1/sessions";
+        assertEquals(2, count(h, list));
+        assertEquals(1, count(h, list + "?minMinutes=10&maxMinutes=10"));
+        assertEquals(1, count(h, list + "?minMinutes=0"), "길이를 모르는 기록은 빠진다");
+        assertEquals(0, count(h, list + "?minMinutes=11"));
+        assertEquals(0, count(h, list + "?maxMinutes=9"));
+        for (String bad : new String[] {"minMinutes=-1", "maxMinutes=1441", "minMinutes=20&maxMinutes=10", "minMinutes=x"}) {
+            assertEquals(400, send(h.token, get(list + "?" + bad), null).status, bad);
+        }
+    }
+
+    private int count(Home h, String url) throws Exception { return send(h.token, get(url), null).data().path("totalElements").asInt(); }
+
     private List<String> scores(Home h, long... ids) throws Exception {
         List<String> out = new ArrayList<>();
         for (long id : ids) {
@@ -155,7 +174,7 @@ class OutingFlowTest {
         Reply same = send(h.token, patch(at), "{\"startedAt\":\"2026-03-01T12:00:00\"}");
         assertFalse(same.data().path("rescored").asBoolean());
         assertEquals("2026-03-01T12:00:00", same.data().path("startedAt").asText());
-        assertEquals(5, jdbc.queryForObject("select count(*) from session_metrics where narrative is not null", Integer.class));
+        assertEquals(5, jdbc.queryForObject("select count(*) from session_metrics where narrative is not null and pet_id = ?", Integer.class, h.pet));
 
         assertTrue(send(h.token, patch(at), "{\"startedAt\":\"2026-03-04T18:00:00\"}").data().path("rescored").asBoolean());
         long b2 = analyzed(fresh, "02", 0), c2 = analyzed(fresh, "03", 300), d2 = analyzed(fresh, "04", 120);
@@ -163,7 +182,7 @@ class OutingFlowTest {
         long a2 = analyzed(fresh, "04", 60), e2 = analyzed(fresh, "05", 200);
         assertEquals(scores(fresh, b2, c2, d2, a2, e2), scores(h, b, c, d, a, e));
         // 점수가 바뀐 기록의 설명만 버린다
-        assertTrue(jdbc.queryForObject("select count(*) from session_metrics where narrative is null", Integer.class) > 5);
+        assertTrue(jdbc.queryForObject("select count(*) from session_metrics where narrative is null and pet_id = ?", Integer.class, h.pet) > 0);
 
         assertEquals(400, send(h.token, patch(at), "{\"startedAt\":\"2999-01-01T00:00:00\"}").status);
         assertEquals(400, send(h.token, patch(at), "{}").status);
