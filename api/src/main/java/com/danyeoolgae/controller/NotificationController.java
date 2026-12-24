@@ -9,6 +9,7 @@ import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.repository.PetRepository;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.data.domain.Page;
@@ -34,9 +35,11 @@ public class NotificationController {
 
     static final String CREATED_AT = "알림 생성 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss, 소수 초가 붙을 수 있음)";
 
-    public record NotificationItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long notificationId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ANALYSIS_DONE", "ANALYSIS_FAILED", "BASELINE_DEVIATION"}) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long sessionId,
+    public record NotificationItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long notificationId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ANALYSIS_DONE", "ANALYSIS_FAILED", "BASELINE_DEVIATION", "DAILY_DIGEST"}) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long sessionId,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long petId,
-                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = CREATED_AT) LocalDateTime createdAt, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean read) {}
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = CREATED_AT) LocalDateTime createdAt, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean read,
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "DAILY_DIGEST가 요약한 날(한국 시각). 다른 알림은 null") LocalDate date,
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "DAILY_DIGEST에서 그날 분석이 끝난 외출 수. 다른 알림은 null") Integer sessions) {}
     public record NotificationPage(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<NotificationItem> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
     public record ReadAll(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int updated) {}
     public record Alert(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long alertId,
@@ -98,6 +101,7 @@ public class NotificationController {
     }
 
     private NotificationItem item(Notification n) {
-        return new NotificationItem(n.getId(), n.getType(), n.getSessionId(), n.getPetId(), n.getCreatedAt(), n.isRead());
+        return new NotificationItem(n.getId(), n.getType(), n.getSessionId(), n.getPetId(), n.getCreatedAt(), n.isRead(),
+            n.getDigestDate(), n.getDigestSessions());
     }
 }

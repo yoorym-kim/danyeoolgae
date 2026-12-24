@@ -2,6 +2,7 @@ package com.danyeoolgae.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "users")
@@ -14,6 +15,9 @@ public class User {
     private String nickname;
     private boolean notifyAnalysis = true;
     private boolean notifyDeviation = true;
+    private boolean notifyDigest = false;
+    private LocalTime quietStart;
+    private LocalTime quietEnd;
     private LocalDateTime termsAgreedAt;
     private LocalDateTime createdAt;
     private LocalDateTime deletedAt;
@@ -51,6 +55,25 @@ public class User {
     public boolean isNotifyAnalysis() { return notifyAnalysis; }
     /** N005 평소와 다른 기록 알림을 받는지. */
     public boolean isNotifyDeviation() { return notifyDeviation; }
-    public void setNotifications(boolean analysis, boolean deviation) { this.notifyAnalysis = analysis; this.notifyDeviation = deviation; }
+    /** N003 하루 요약을 받는지. */
+    public boolean isNotifyDigest() { return notifyDigest; }
+    public void setNotifications(boolean analysis, boolean deviation, boolean digest) {
+        this.notifyAnalysis = analysis;
+        this.notifyDeviation = deviation;
+        this.notifyDigest = digest;
+    }
+    /** N005 푸시를 보내지 않는 시간(한국 시각). 정하지 않았으면 둘 다 null. 시작이 끝보다 늦으면 자정을 넘긴다. */
+    public LocalTime getQuietStart() { return quietStart; }
+    public LocalTime getQuietEnd() { return quietEnd; }
+    public void setQuiet(LocalTime start, LocalTime end) { this.quietStart = start; this.quietEnd = end; }
+    /** 지금 만든 알림의 푸시를 보낼 시각. 조용한 시간이면 끝나는 시각이다. */
+    public LocalDateTime pushAt(LocalDateTime now) {
+        if (quietStart == null) return now;
+        LocalTime t = now.toLocalTime();
+        boolean started = !t.isBefore(quietStart), notEnded = t.isBefore(quietEnd);
+        if (quietStart.isBefore(quietEnd) ? !(started && notEnded) : !(started || notEnded)) return now;
+        LocalDateTime end = now.toLocalDate().atTime(quietEnd);
+        return end.isAfter(now) ? end : end.plusDays(1);
+    }
     public void setNickname(String nickname) { this.nickname = nickname; }
 }

@@ -112,17 +112,17 @@ class NotificationContractTest {
     }
 
     private String item(long id, String type, Long petId) {
-        return "{\"notificationId\":" + id + ",\"type\":\"" + type + "\",\"sessionId\":null,\"petId\":" + petId + ",\"createdAt\":\"T\",\"read\":false}";
+        return "{\"notificationId\":" + id + ",\"type\":\"" + type + "\",\"sessionId\":null,\"petId\":" + petId + ",\"createdAt\":\"T\",\"read\":false,\"date\":null,\"sessions\":null}";
     }
 
     @Test
     void N008_N001_openApiExposesFieldsEnumsAndNullable() throws Exception {
         JsonNode schemas = send(get("/api/v1/docs"), null).at("/components/schemas");
         assertFields(schemas, "NotificationPage", "items,page,totalElements");
-        assertFields(schemas, "NotificationItem", "notificationId,type,sessionId,petId,createdAt,read");
+        assertFields(schemas, "NotificationItem", "notificationId,type,sessionId,petId,createdAt,read,date,sessions");
         assertFields(schemas, "AlertPage", "items,page,totalElements");
         assertFields(schemas, "Alert", "alertId,reason,metric,zScore,sessionId,createdAt");
-        assertEquals(om.readTree("[\"ANALYSIS_DONE\",\"ANALYSIS_FAILED\",\"BASELINE_DEVIATION\"]"), schemas.at("/NotificationItem/properties/type/enum"));
+        assertEquals(om.readTree("[\"ANALYSIS_DONE\",\"ANALYSIS_FAILED\",\"BASELINE_DEVIATION\",\"DAILY_DIGEST\"]"), schemas.at("/NotificationItem/properties/type/enum"));
         assertEquals(om.readTree("[\"calmDelay\",\"onsetEarliness\",\"doorZoneRatio\",\"pacingScore\"]"), schemas.at("/Alert/properties/metric/enum"));
         assertTrue(schemas.at("/NotificationItem/properties/sessionId/nullable").asBoolean());
         assertTrue(schemas.at("/NotificationItem/properties/petId/nullable").asBoolean());

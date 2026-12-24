@@ -19,6 +19,7 @@
 ## 라이브러리
 - 쓴다: Spring Data JPA, Flyway, jjwt, springdoc, AWS SDK v2(S3·SQS), Ultralytics YOLO.
 - 쓰지 않는다: WebSocket(열린 화면의 갱신은 SSE로 충분), 별도 프론트 서버(Next.js 등, 이슈 3). Redis는 알림량이 늘 때 도입한다.
+- 푸시 알림은 표준 Web Push로 보내고 라이브러리 없이 JDK 암호화와 jjwt로 구현했다(`infra/push`). FCM은 쓰지 않는다. 푸시 주소는 브라우저가 주므로 허용한 푸시 서버(`WebPush`)로만 요청한다.
 - 새 라이브러리는 이유를 이슈나 PR에 적고 추가한다.
 
 ## 규칙
@@ -34,6 +35,7 @@
 - 쉬운 설명(`NarrativeService`)은 계산이 끝난 값을 문장으로 옮기기만 한다. 점수와 등급을 정하게 하지 않고, 이름과 구역 이름은 기호로 바꿔 보낸다.
 - AI 대화(`ChatService`)는 보호자의 말에서 고칠 구간을 제안하기만 한다. 보호자가 확인해야 저장하고, 지표와 점수는 서버의 정해진 규칙이 다시 계산한다(`CorrectionService`). 보호자가 쓴 글은 지시가 아니라 자료로 보낸다.
 - 보호자가 고친 구간은 원본 결과에 쓰지 않고 `session_corrections`에 둔다. 분석 결과로 무언가를 계산하거나 보여 줄 때는 `Corrections.apply`를 거친 결과를 쓴다.
+- 알림은 앱 안 알림을 먼저 저장하고 푸시는 보낼 시각만 적는다(`NotificationService`). 발송은 `PushService`가 DB에서 읽어서 하고, 푸시 서버를 부르는 동안 트랜잭션을 잡지 않는다.
 - 진단·치료·약물 안내를 하는 문구를 만들지 않는다. 불안지수는 그 아이의 평소 대비 상대 지표다.
 - 영상·모델 가중치·AI Hub 데이터는 레포에 올리지 않는다(AI Hub 데이터는 학습용 한정).
 

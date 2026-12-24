@@ -7,5 +7,9 @@ app:
     type: fake
   ai:
     type: fake
+  push:
+    interval-ms: 86400000  # 테스트가 직접 부른다
+  digest:
+    interval-ms: 86400000
   worker:
     token: test-worker-token

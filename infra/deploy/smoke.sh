@@ -28,11 +28,15 @@ healthy() { curl -kfsS --retry 10 --retry-delay 2 --retry-all-errors https://loc
 
 release good "$1"
 healthy
+keys() { grep "^VAPID_" "$ROOT/.env" | sha256sum; }
+[ "$(grep -cE "^VAPID_(PUBLIC|PRIVATE)_KEY=.+" "$ROOT/.env")" = 2 ]  # 푸시 키를 만들어 넣었다
+made=$(keys)
 curl -ksI https://localhost:18443/api/v1/health | grep -i "^strict-transport-security"  # 다음부터 HTTPS로만 접속
 [ "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:18443/actuator/health)" = 404 ]  # /api 밖은 공개하지 않는다
 
 printf 'FROM %s\nENTRYPOINT ["false"]\n' "$1" | docker build -q -t broken -
 if WAIT_SEC=30 release bad broken; then echo "실패한 버전이 배포 성공으로 처리됐습니다."; exit 1; fi
 [ "$(readlink "$ROOT/current")" = "$ROOT/good" ]
+[ "$(keys)" = "$made" ]  # 다시 배포해도 푸시 키를 바꾸지 않는다
 healthy
 echo "배포와 되돌리기 확인 완료"
