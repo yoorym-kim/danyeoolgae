@@ -165,6 +165,21 @@ class ReportContractTest {
     }
 
     @Test
+    void Z004_placesAreRankedWithRatioPerPeriod() throws Exception {
+        seed("rc-places@example.com");
+        String url = "/api/v1/pets/" + pet + "/places?from=2026-03-01&to=2026-03-31";
+        assertData(url, "{\"places\":[{\"zone\":\"러그\",\"seconds\":2000,\"ratio\":0.83,\"points\":["
+            + "{\"date\":\"2026-03-02\",\"seconds\":1800,\"ratio\":1.0},{\"date\":\"2026-03-09\",\"seconds\":200,\"ratio\":0.33}]},"
+            + "{\"zone\":\"소파\",\"seconds\":400,\"ratio\":0.17,\"points\":["
+            + "{\"date\":\"2026-03-02\",\"seconds\":0,\"ratio\":0.0},{\"date\":\"2026-03-09\",\"seconds\":400,\"ratio\":0.67}]}]}");
+        assertData("/api/v1/pets/" + pet + "/places?from=2026-04-01&to=2026-04-30", "{\"places\":[]}");
+        assertEquals("INVALID_RANGE", send(get(url + "&unit=MONTH"), null).path("code").asText());
+        long mine = pet;
+        signUp("rc-places-other@example.com");
+        assertEquals("PET_NOT_FOUND", send(get("/api/v1/pets/" + mine + "/places?from=2026-03-01&to=2026-03-31"), null).path("code").asText());
+    }
+
+    @Test
     void R006_sharedReportTrendJsonIsFixed() throws Exception {
         seed("rc4@example.com");
         long report = send(post("/api/v1/pets/" + pet + "/reports"), "{\"fromDate\":\"2026-03-01\",\"toDate\":\"2026-03-09\"}")
