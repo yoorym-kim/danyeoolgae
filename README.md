@@ -47,7 +47,7 @@
 | `api/` | Spring Boot API 서버 (세션 상태머신, 업로드, 지표·불안지수, 알림) |
 | `worker/` | Python 분석 워커 (YOLO 탐지·추적·행동 분류) |
 | `infra/` | AWS 구성(CloudFormation), 배포 스크립트, 시연 데이터 |
-| `docs/` | 데이터 분석과 학습 기록, 문제 해결, 분석 결과 형식, 배포 방법 |
+| `docs/` | [기술 보고서](docs/tech-report.md), 데이터 분석과 학습 기록, 문제 해결, 분석 결과 형식, 배포 방법 |
 | `CLAUDE.md` | Claude Code 작업 규칙 |
 
 프론트엔드는 별도 레포 [danyeoolgae-front](https://github.com/yoorym-kim/danyeoolgae-front)에서 관리합니다.
