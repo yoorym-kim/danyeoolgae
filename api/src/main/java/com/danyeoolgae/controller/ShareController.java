@@ -173,6 +173,12 @@ public class ShareController {
             trendOf(s), clips.of(s), DISCLAIMER, s.getSummary(), narratives.enabled()));
     }
 
+    /** E001 기간 안의 외출마다 하나씩 고른 장면. 리포트의 clips보다 많이 준다(최대 60개, 날짜 순). */
+    @GetMapping("/reports/{id}/clips")
+    public ApiResponse<List<ReportClipService.ReportClip>> clips(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        return ApiResponse.ok(clips.of(reportOf(id, household.idOf(userId)), ReportClipService.MAX_LIST));
+    }
+
     public record ReportSummary(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String summary) {}
 
     /** E001 요약 만들기. 이미 있으면 그대로 준다. 공유 링크로 밖에 나가는 문장이라 소유자만 만들고 지운다. */

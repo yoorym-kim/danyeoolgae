@@ -49,6 +49,41 @@ public final class Evidence {
         return out;
     }
 
+    /** 더보기 목록의 장면. kind는 상태(REST, MOVE, PACING, WAIT)이거나 평소와 다른 행동 ABNORMAL이고, reasons는 pick이 고른 이유다(없으면 비어 있다). */
+    public record Scene(String kind, Set<String> reasons, int startSec, int endSec, String zone, String snapshotKey) {}
+
+    /** 이보다 짧은 쉼과 움직임은 목록에 넣지 않는다(제안값). 불안 신호와 pick이 고른 장면은 짧아도 넣는다. */
+    static final int MIN_SCENE_SEC = 30;
+
+    /** 주요 장면을 시작 시각 순으로 최대 max개. 영상이 길어 넘치면 pick이 고른 장면, 불안 신호, 긴 장면 순으로 남긴다. */
+    public static List<Scene> scenes(JsonNode result, String species, int max) {
+        boolean cat = MetricsCalculator.CAT.equals(species);
+        List<Moment> picked = pick(result, species);
+        List<Scene> out = new ArrayList<>();
+        Set<Scene> signals = new java.util.HashSet<>();
+        for (JsonNode e : MetricsCalculator.eventsOfPrimary(result.path("events"))) {
+            boolean abnormal = "ABNORMAL".equals(e.path("type").asText());
+            if (!abnormal && !state(e)) continue;
+            int start = e.path("startSec").asInt(), end = e.path("endSec").asInt();
+            String zone = e.path("zone").asText(null), key = e.path("snapshotKey").asText(null);
+            Set<String> reasons = picked.stream().filter(m -> m.startSec() == start && m.endSec() == end && m.reasons().contains("ABNORMAL") == abnormal)
+                .findFirst().map(Moment::reasons).orElse(Set.of());
+            Scene scene = new Scene(abnormal ? "ABNORMAL" : kind(e, species), reasons, start, end, zone, key);
+            boolean signal = abnormal || !cat && MetricsCalculator.isOnset(e);
+            if (reasons.isEmpty() && !signal && length(e) < MIN_SCENE_SEC) continue;
+            if (signal) signals.add(scene);
+            out.add(scene);
+        }
+        return out.stream().sorted(Comparator.comparing((Scene s) -> s.reasons().isEmpty()).thenComparing(s -> !signals.contains(s))
+                .thenComparing(s -> s.startSec() - s.endSec())).limit(max)
+            .sorted(Comparator.comparingInt(Scene::startSec)).toList();
+    }
+
+    private static String kind(JsonNode e, String species) {
+        String label = e.path("label").asText();
+        return "PACING".equals(label) ? "PACING" : "WALKING".equals(label) ? "MOVE" : MetricsCalculator.isCalm(e, species) ? "REST" : "WAIT";
+    }
+
     /** 시간 순서로 본 상태. REST 편안히 있음, MOVE 걸어 다님, PACING 서성임, WAIT 서 있거나 문 앞에 머묾. 안 보인 시간은 비어 있다. */
     public record Span(String kind, int startSec, int endSec) {}
 
@@ -59,8 +94,7 @@ public final class Evidence {
         List<Span> out = new ArrayList<>();
         for (JsonNode e : MetricsCalculator.eventsOfPrimary(result.path("events"))) {
             if (!state(e)) continue;
-            String label = e.path("label").asText();
-            String kind = "PACING".equals(label) ? "PACING" : "WALKING".equals(label) ? "MOVE" : MetricsCalculator.isCalm(e, species) ? "REST" : "WAIT";
+            String kind = kind(e, species);
             int start = e.path("startSec").asInt(), end = e.path("endSec").asInt();
             Span last = out.isEmpty() ? null : out.get(out.size() - 1);
             if (last != null && last.kind().equals(kind) && start - last.endSec() <= 1) {

@@ -33,6 +33,8 @@ import org.springframework.stereotype.Service;
 public class ReportClipService {
     /** 전문가가 한눈에 볼 수 있는 수(제안값). */
     public static final int MAX_CLIPS = 6;
+    /** 외출마다 하나씩 보여 주는 목록의 최대 수(제안값). */
+    public static final int MAX_LIST = 60;
     /** 링크를 폐기한 뒤에도 사진 주소가 오래 살아 있지 않게 짧게 둔다. */
     static final int IMAGE_TTL = 600;
     private static final List<Reason> UNEASY = List.of(Reason.ONSET, Reason.PACING, Reason.DOOR, Reason.ABNORMAL), CALM = List.of(Reason.CALM, Reason.REST);
@@ -49,7 +51,7 @@ public class ReportClipService {
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int startSec,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int endSec,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String zone,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "사진 주소(10분 유효)") String imageUrl) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "사진 주소. 로그인하면 1시간, 공유 링크에서는 10분 유효") String imageUrl) {}
     /** 링크에 저장하는 값. 소유자가 보고 고른 구간인지 열 때 다시 확인한다. */
     record Chosen(Long sessionId, int startSec, int endSec) {}
 
@@ -67,15 +69,17 @@ public class ReportClipService {
         this.om = om;
     }
 
+    public List<ReportClip> of(ShareReport r) { return of(r, MAX_CLIPS); }
+
     /** 불안지수가 높은 외출부터 고르고 날짜 순으로 준다. 사진을 지웠거나 만들지 않은 외출은 건너뛴다. */
-    public List<ReportClip> of(ShareReport r) {
+    public List<ReportClip> of(ShareReport r, int max) {
         LocalDateTime end = r.getToDate().plusDays(1).atStartOfDay();
         List<SessionMetrics> scored = metrics.scoredFrom(r.getPetId(), r.getFromDate().atStartOfDay());
         Map<Long, Session> byId = sessions.findAllById(scored.stream().map(SessionMetrics::getSessionId).toList()).stream()
             .filter(s -> s.getStartedAt().isBefore(end)).collect(Collectors.toMap(Session::getId, Function.identity()));
         return scored.stream().filter(m -> byId.containsKey(m.getSessionId()))
             .sorted(Comparator.comparing(SessionMetrics::getAnxietyIndex).reversed())
-            .map(m -> clip(byId.get(m.getSessionId()), m)).flatMap(Optional::stream).limit(MAX_CLIPS)
+            .map(m -> clip(byId.get(m.getSessionId()), m, EvidenceService.VIDEO_TTL)).flatMap(Optional::stream).limit(max)
             .sorted(Comparator.comparing(c -> c.scene().startedAt())).toList();
     }
 
@@ -105,13 +109,13 @@ public class ReportClipService {
             Session s = sessions.findById(c.sessionId()).orElse(null);
             if (s == null) continue;
             metrics.findBySessionId(s.getId()).stream().filter(m -> m.getPetId().equals(petId) && m.getAnxietyIndex() != null).findFirst()
-                .flatMap(m -> clip(s, m)).map(ReportClip::scene)
+                .flatMap(m -> clip(s, m, IMAGE_TTL)).map(ReportClip::scene)
                 .filter(x -> x.startSec() == c.startSec() && x.endSec() == c.endSec()).ifPresent(out::add);
         }
         return out;
     }
 
-    private Optional<ReportClip> clip(Session s, SessionMetrics m) {
+    private Optional<ReportClip> clip(Session s, SessionMetrics m, int ttl) {
         if (s.getStatus() != SessionStatus.ANALYZED || s.getFilesDeletedAt() != null) return Optional.empty();
         List<Reason> first = "STABLE".equals(m.getGrade()) ? CALM : UNEASY, then = first == CALM ? UNEASY : CALM;
         List<Reason> order = new ArrayList<>(first);
@@ -119,7 +123,7 @@ public class ReportClipService {
         order.add(Reason.ACTIVE);
         List<Evidence.Moment> moments = evidence.moments(s, m).stream().filter(e -> e.snapshotKey() != null).toList();
         return order.stream().map(reason -> moments.stream().filter(e -> e.reasons().contains(reason.name())).findFirst().map(e -> {
-            String url = storage.presignSessionFile(s.getId(), e.snapshotKey(), IMAGE_TTL);
+            String url = storage.presignSessionFile(s.getId(), e.snapshotKey(), ttl);
             return url == null ? null : new ReportClip(s.getId(),
                 new SharedClip(s.getStartedAt(), m.getGrade(), m.getAnxietyIndex(), reason, e.startSec(), e.endSec(), e.zone(), url));
         }).orElse(null)).filter(Objects::nonNull).findFirst();

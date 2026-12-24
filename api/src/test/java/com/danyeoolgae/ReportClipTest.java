@@ -100,8 +100,10 @@ class ReportClipTest {
         assertEquals("fake://sessions/" + uneasy + "/evidence/1-60.jpg", clips.at("/1/scene/imageUrl").asText());
 
         for (int day = 10; day < 17; day++) visit(day, day == 16, true);
-        clips = clips(report(9, 20));
+        long many = report(9, 20);
+        clips = clips(many);
         assertEquals(6, clips.size());
+        assertEquals(7, send(get("/api/v1/reports/" + many + "/clips"), null).path("data").size(), "더보기에는 외출마다 하나씩 모두 나온다");
         assertEquals("2026-03-16T23:30:00", clips.at("/5/scene/startedAt").asText(), "불안지수가 가장 높은 외출은 빠지지 않는다");
     }
 
@@ -142,7 +144,11 @@ class ReportClipTest {
     void E001_anotherHomeCannotUseMyScenes() throws Exception {
         home("clip3@example.com");
         long mine = visit(2, true, true);
+        long myReport = report(1, 9);
+        assertEquals(2, send(get("/api/v1/sessions/" + mine + "/scenes"), null).at("/data/scenes").size());
         home("clip4@example.com");
+        assertTrue(send(get("/api/v1/sessions/" + mine + "/scenes"), null).path("data").isNull());
+        assertTrue(send(get("/api/v1/reports/" + myReport + "/clips"), null).path("data").isNull());
         visit(2, true, true);
         assertEquals("CLIPS_CHANGED", link(report(1, 9), "{\"expiresInDays\":7,\"scope\":\"SUMMARY_WITH_CLIPS\",\"clipSessionIds\":[" + mine + "]}").path("code").asText());
     }
