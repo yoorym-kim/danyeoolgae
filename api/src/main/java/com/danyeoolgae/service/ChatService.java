@@ -70,11 +70,12 @@ public class ChatService {
         this.limit = new DailyLimit(DAILY_PER_HOUSEHOLD, DAILY_TOTAL, clock);
     }
 
-    public boolean available() { return assistant.enabled(); }
+    /** 고양이의 값은 아직 문장으로 옮기는 규칙이 없다. */
+    public boolean available(SessionMetrics m) { return assistant.enabled() && !reports.isCat(m); }
 
     /** API를 부르는 동안 DB 연결을 잡지 않도록 트랜잭션을 걸지 않는다. */
     public Answer answer(Session s, SessionMetrics m, String message, List<Turn> history) {
-        if (!available()) throw new ApiException(HttpStatus.CONFLICT, "CHAT_UNAVAILABLE", "지금은 AI와 대화할 수 없습니다.");
+        if (!available(m)) throw new ApiException(HttpStatus.CONFLICT, "CHAT_UNAVAILABLE", "지금은 AI와 대화할 수 없습니다.");
         JsonNode result = evidence.corrected(s, m);
         NarrativeService.Facts facts = reports.facts(s, m);
         List<Evidence.Moment> moments = Evidence.pick(result);

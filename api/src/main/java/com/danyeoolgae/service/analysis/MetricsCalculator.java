@@ -14,7 +14,7 @@ import java.util.Set;
  * 입력 형식:
  *  - durationSec: 영상 길이(초)
  *  - tracks[]: {trackId, distance(정규화 프레임 단위 이동 총거리), turns(방향 전환 횟수)}
- *  - events[]: {trackId, type: STATE|ABNORMAL, label(STATE일 때 LYING|SITTING|STANDING|STILL|WALKING|PACING), startSec, endSec, zone?}
+ *  - events[]: {trackId, type: STATE|ABNORMAL, label(STATE일 때 LYING|SITTING|GROOMING|STANDING|STILL|WALKING|PACING), startSec, endSec, zone?}
  *  - placeStats[]: {trackId, zone, seconds}
  *
  * 아래 상수는 제안값이며 자체 영상으로 보정해야 한다.
@@ -26,10 +26,22 @@ public final class MetricsCalculator {
     static final double REF_TURNS_PER_MIN = 2.0;
     static final Set<String> CALM = Set.of("LYING", "SITTING");
 
+    public static final String DOG = "DOG", CAT = "CAT";
+
     private MetricsCalculator() {}
 
     public static boolean isDoorZone(String zone) {
         return zone != null && (zone.contains("현관") || zone.contains("문"));
+    }
+
+    /** 숨는 곳. 고양이는 여기서 가만히 있는 것을 쉰 것으로 보지 않는다. */
+    public static boolean isHidingZone(String zone) { return zone != null && zone.contains("숨"); }
+
+    /** 종마다 다른 안정 상태. 고양이는 숨는 곳 밖에서 눕기, 앉기, 그루밍만 본다(docs/cat-signals.md). */
+    static boolean isCalm(JsonNode e, String species) {
+        if (!CAT.equals(species)) return isCalm(e);
+        String label = e.path("label").asText();
+        return (CALM.contains(label) || "GROOMING".equals(label)) && !isHidingZone(e.path("zone").asText(null));
     }
 
     /** 안정으로 보는 상태. 자세를 모르는 STILL(움직임 적음)은 문 구역 밖에서만 안정으로 본다(문 앞에 서서 기다리는 것일 수 있다). */
@@ -67,13 +79,16 @@ public final class MetricsCalculator {
         return mine;
     }
 
-    public static Features compute(JsonNode result, int durationSec) {
+    public static Features compute(JsonNode result, int durationSec) { return compute(result, durationSec, DOG); }
+
+    public static Features compute(JsonNode result, int durationSec, String species) {
         JsonNode events = result.path("events");
         Integer track = primaryTrack(events);
         List<JsonNode> mine = eventsOfPrimary(events);
 
-        Integer calmAfter = firstCalm(mine);
-        Integer onset = firstOnset(mine);
+        Integer calmAfter = firstCalm(mine, species);
+        // 서성임과 문 앞 시간이 고양이의 불안 신호라는 근거를 찾지 못해 시작 시각을 정하지 않는다
+        Integer onset = CAT.equals(species) ? null : firstOnset(mine);
 
         Map<String, Integer> zoneStay = new LinkedHashMap<>();
         for (JsonNode p : result.path("placeStats")) {
@@ -96,12 +111,12 @@ public final class MetricsCalculator {
     }
 
     /** 안정 상태가 CALM_MIN_SEC 이상 이어지기 시작한 시각(초). 끊김이 1초 이하면 이어진 것으로 본다. */
-    static Integer firstCalm(List<JsonNode> events) {
+    static Integer firstCalm(List<JsonNode> events, String species) {
         Integer start = null;
         int end = 0;
         for (JsonNode e : events) {
             if (!"STATE".equals(e.path("type").asText())) continue;
-            boolean calm = isCalm(e);
+            boolean calm = isCalm(e, species);
             int s = e.path("startSec").asInt(), f = e.path("endSec").asInt();
             if (calm && start != null && s - end <= 1) {
                 end = f;

@@ -41,17 +41,19 @@ public final class AnxietyScorer {
             + 0.25 * s(f.doorZoneRatio(), b.doorZoneRatio())
             + 0.20 * s(f.pacingScore(), b.pacingScore());
         int index = (int) Math.round(Math.max(0, Math.min(100, total)));
-        String grade = index < STABLE_BELOW ? "STABLE" : index < MILD_BELOW ? "MILD" : "ANXIOUS";
-        return new Score(index, grade);
+        return new Score(index, gradeOf(index));
     }
+
+    static String gradeOf(int index) { return index < STABLE_BELOW ? "STABLE" : index < MILD_BELOW ? "MILD" : "ANXIOUS"; }
 
     /** 기준선과 같으면 20점, 표준편차 1만큼 나쁠 때마다 20점씩 더한다(0~100으로 제한). */
     private static double s(double value, Stat stat) {
-        double z = (value - stat.mean()) / Math.max(stat.std(), MIN_STD);
-        return Math.max(0, Math.min(100, 20 + 20 * z));
+        return points(z(value, stat));
     }
 
-    private static Stat stat(double[] v) {
+    static double points(double z) { return Math.max(0, Math.min(100, 20 + 20 * z)); }
+
+    static Stat stat(double[] v) {
         double mean = 0;
         for (double x : v) mean += x;
         mean /= v.length;
@@ -69,7 +71,7 @@ public final class AnxietyScorer {
             "pacingScore", z(f.pacingScore(), b.pacingScore()));
     }
 
-    private static double z(double value, Stat stat) {
+    static double z(double value, Stat stat) {
         return (value - stat.mean()) / Math.max(stat.std(), MIN_STD);
     }
 

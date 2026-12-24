@@ -24,19 +24,23 @@ public final class Evidence {
     private Evidence() {}
 
     /** 한 개체의 결과에서 고른 구간을 시작 시각 순으로. 행동이 없으면 비어 있다. */
-    public static List<Moment> pick(JsonNode result) {
+    public static List<Moment> pick(JsonNode result) { return pick(result, MetricsCalculator.DOG); }
+
+    /** 고양이는 문 앞에 머문 것과 서성임을 불안 신호로 보지 않으므로 ONSET과 DOOR를 고르지 않는다. */
+    public static List<Moment> pick(JsonNode result, String species) {
+        boolean cat = MetricsCalculator.CAT.equals(species);
         List<JsonNode> events = MetricsCalculator.eventsOfPrimary(result.path("events"));
         Map<JsonNode, Set<String>> picked = new LinkedHashMap<>();
-        first(events, MetricsCalculator::isOnset).ifPresent(e -> add(picked, e, "ONSET"));
-        longest(events, e -> state(e) && !MetricsCalculator.isCalm(e) && MetricsCalculator.isDoorZone(e.path("zone").asText(null)))
+        if (!cat) first(events, MetricsCalculator::isOnset).ifPresent(e -> add(picked, e, "ONSET"));
+        if (!cat) longest(events, e -> state(e) && !MetricsCalculator.isCalm(e) && MetricsCalculator.isDoorZone(e.path("zone").asText(null)))
             .ifPresent(e -> add(picked, e, "DOOR"));
         longest(events, e -> state(e) && "PACING".equals(e.path("label").asText())).ifPresent(e -> add(picked, e, "PACING"));
         first(events, e -> "ABNORMAL".equals(e.path("type").asText())).ifPresent(e -> add(picked, e, "ABNORMAL"));
-        Integer calmAt = MetricsCalculator.firstCalm(events);
+        Integer calmAt = MetricsCalculator.firstCalm(events, species);
         if (calmAt != null) {
-            first(events, e -> state(e) && MetricsCalculator.isCalm(e) && e.path("startSec").asInt() == calmAt).ifPresent(e -> add(picked, e, "CALM"));
+            first(events, e -> state(e) && MetricsCalculator.isCalm(e, species) && e.path("startSec").asInt() == calmAt).ifPresent(e -> add(picked, e, "CALM"));
         }
-        fill(picked, events, MetricsCalculator::isCalm, "REST");
+        fill(picked, events, e -> MetricsCalculator.isCalm(e, species), "REST");
         fill(picked, events, e -> Set.of("WALKING", "PACING").contains(e.path("label").asText()), "ACTIVE");
         List<Moment> out = new ArrayList<>();
         picked.forEach((e, reasons) -> out.add(new Moment(reasons, e.path("startSec").asInt(), e.path("endSec").asInt(),
@@ -49,12 +53,14 @@ public final class Evidence {
     public record Span(String kind, int startSec, int endSec) {}
 
     /** 같은 상태가 이어지면 하나로 합친다. */
-    public static List<Span> timeline(JsonNode result) {
+    public static List<Span> timeline(JsonNode result) { return timeline(result, MetricsCalculator.DOG); }
+
+    public static List<Span> timeline(JsonNode result, String species) {
         List<Span> out = new ArrayList<>();
         for (JsonNode e : MetricsCalculator.eventsOfPrimary(result.path("events"))) {
             if (!state(e)) continue;
             String label = e.path("label").asText();
-            String kind = "PACING".equals(label) ? "PACING" : "WALKING".equals(label) ? "MOVE" : MetricsCalculator.isCalm(e) ? "REST" : "WAIT";
+            String kind = "PACING".equals(label) ? "PACING" : "WALKING".equals(label) ? "MOVE" : MetricsCalculator.isCalm(e, species) ? "REST" : "WAIT";
             int start = e.path("startSec").asInt(), end = e.path("endSec").asInt();
             Span last = out.isEmpty() ? null : out.get(out.size() - 1);
             if (last != null && last.kind().equals(kind) && start - last.endSec() <= 1) {
