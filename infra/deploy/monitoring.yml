@@ -1,0 +1,69 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: danyeoolgae - operation alarms (C007). Separate from aws.yml so that adding alarms never touches the server
+Parameters:
+  AlertEmail: { Type: String, Description: Email that receives the alarms, AllowedPattern: ".+@.+" }
+  InstanceId: { Type: String, Description: InstanceId in the outputs of the main stack }
+  QueueName: { Type: String, Description: Last part of QueueUrl in the outputs of the main stack }
+  DeadLetterQueueName: { Type: String, Description: Name of the other queue (contains DeadLetterQueue) in the SQS console }
+Resources:
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription: [{ Protocol: email, Endpoint: !Ref AlertEmail }]
+  AnalysisFailed:  # 세 번 다 실패해 더는 다시 시도하지 않는 분석
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Analysis failed 3 times. Check worker.log on the GPU server
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !Ref DeadLetterQueueName }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  AnalysisWaiting:  # GPU 서버의 워커가 꺼졌을 때
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: An analysis request has waited for over an hour. The worker may be stopped
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions: [{ Name: QueueName, Value: !Ref QueueName }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3600
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  ServerDown:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: EC2 status check failed
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions: [{ Name: InstanceId, Value: !Ref InstanceId }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  ServerBusy:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: CPU over 80 percent for 15 minutes
+      Namespace: AWS/EC2
+      MetricName: CPUUtilization
+      Dimensions: [{ Name: InstanceId, Value: !Ref InstanceId }]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: [!Ref Alerts]
