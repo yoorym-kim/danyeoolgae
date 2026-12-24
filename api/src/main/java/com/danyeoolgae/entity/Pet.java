@@ -23,6 +23,9 @@ public class Pet {
     private String photoKey;
     private LocalDateTime createdAt;
     private LocalDateTime deletedAt;
+    private int ruleSuccess = 3;   // 제안값. 전문가 확인 후 확정
+    private int ruleIncreaseMinutes = 5;
+    private LocalDateTime ruleUpdatedAt;
 
     protected Pet() {}
 
@@ -67,4 +70,13 @@ public class Pet {
     public void setPhotoKey(String photoKey) { this.photoKey = photoKey; }
     public boolean isDeleted() { return deletedAt != null; }
     public void delete(LocalDateTime now) { this.deletedAt = now; }
+    /** R007 안정이 몇 번 이어지면 외출을 몇 분 늘릴지. */
+    public int getRuleSuccess() { return ruleSuccess; }
+    public int getRuleIncreaseMinutes() { return ruleIncreaseMinutes; }
+    public LocalDateTime getRuleUpdatedAt() { return ruleUpdatedAt; }
+    public void changeRule(int success, int increaseMinutes, LocalDateTime now) {
+        this.ruleSuccess = success;
+        this.ruleIncreaseMinutes = increaseMinutes;
+        this.ruleUpdatedAt = now;
+    }
 }

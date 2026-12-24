@@ -133,7 +133,7 @@ class ReportContractTest {
         assertData(base + ids[0] + "/report", report("\"sessionId\":#1,\"petId\":#PET,\"grade\":\"STABLE\",\"anxietyIndex\":0,\"learning\":true",
             bars("0.0", "null"), "[{\"zone\":\"러그\",\"seconds\":600}]", "0",
             "{\"previousSessionId\":null,\"anxietyIndexDelta\":null,\"changes\":[],\"previous\":null}",
-            "{\"type\":\"KEEP\",\"text\":\"같은 길이로 한 번 더 해 보세요.\"}"));
+            "{\"type\":\"KEEP\",\"plannedMinutes\":10,\"text\":\"같은 길이로 한 번 더 해 보세요.\"}"));
 
         assertData(base + ids[3] + "/summary", "{\"sessionId\":#4,\"petId\":#PET,\"grade\":\"STABLE\",\"learning\":false,\"metrics\":" + ZERO_METRICS
             + ",\"anxietyIndex\":20,\"suggestion\":{\"type\":\"EXTEND\"}}");
