@@ -7,4 +7,7 @@ public interface ReportWriter {
 
     /** 지표 목록을 받아 설명 문장을 돌려준다. 만들지 못하면 {@link AiException}. */
     String write(String facts);
+
+    /** 기간 리포트의 값을 받아 전문가가 읽을 요약을 돌려준다. 만들지 못하면 {@link AiException}. */
+    String writePeriod(String facts);
 }

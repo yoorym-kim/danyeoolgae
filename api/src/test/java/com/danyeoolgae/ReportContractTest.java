@@ -186,7 +186,7 @@ class ReportContractTest {
             .at("/data/reportId").asLong();
         assertData("/api/v1/reports/" + report, "{\"reportId\":" + report + ",\"petId\":#PET,\"sessionCount\":3,\"disclaimer\":\"기록과 참고 자료이며 전문가 상담을 권고합니다\",\"fromDate\":\"2026-03-01\",\"toDate\":\"2026-03-09\","
             + "\"trend\":[{\"weekStart\":\"2026-03-02\",\"sessions\":3,\"avgAnxietyOnsetSec\":null,\"avgAnxietyIndex\":0,\"stableRatio\":1.0}],"
-            + "\"clips\":[]}");
+            + "\"clips\":[],\"summary\":null,\"summaryAvailable\":true}");
     }
 
     /** 세션 수가 늘어도 목록 조회의 쿼리 수는 같아야 한다(N+1 방지). */

@@ -13,6 +13,7 @@ import com.danyeoolgae.repository.ShareReportRepository;
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
+import com.danyeoolgae.service.NarrativeService;
 import com.danyeoolgae.service.ProgressService;
 import com.danyeoolgae.service.SessionReportService;
 import com.danyeoolgae.entity.Pet;
@@ -64,6 +65,7 @@ public class ShareController {
     private final SessionReportService sessionReports;
     private final ProgressService progress;
     private final CurrentHousehold household;
+    private final NarrativeService narratives;
     private final ObjectMapper om;
     private final String publicUrl;
     private final SecureRandom random = new SecureRandom();
@@ -71,7 +73,8 @@ public class ShareController {
     public ShareController(ShareReportRepository reports, ShareLinkRepository links, PetRepository pets,
                            ProgressService progress, CurrentHousehold household,
                            ObjectMapper om, @Value("${app.public-url}") String publicUrl,
-                           SessionRepository sessions, SessionMetricsRepository metrics, SessionReportService sessionReports) {
+                           SessionRepository sessions, SessionMetricsRepository metrics, SessionReportService sessionReports, NarrativeService narratives) {
+        this.narratives = narratives;
         this.sessions = sessions;
         this.metrics = metrics;
         this.sessionReports = sessionReports;
@@ -96,7 +99,9 @@ public class ShareController {
     public record ReportList(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReportListItem> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
     public record TrendReport(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate fromDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate toDate,
                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int sessionCount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips,
-                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer) {}
+                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer,
+                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "전문가가 읽을 요약. 만들지 않았으면 null") String summary,
+                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "요약을 만들 수 있는 서버인지") boolean summaryAvailable) {}
     public record ShareLinkCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long linkId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String url,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "만료 시각. " + UTC) LocalDateTime expiresAt) {}
     public record ShareLinkItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long linkId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"SUMMARY", "SUMMARY_WITH_CLIPS"}) String scope,
@@ -118,7 +123,8 @@ public class ShareController {
     /** 로그인 없이 보는 응답. 반려동물·가구·사용자 식별자를 넣지 않는다. */
     public record SharedView(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) SharedPet pet, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Period period, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend,
                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer,
-                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "외출 하나를 공유한 링크일 때만. 이때 trend는 비어 있다") SharedOuting outing) {}
+                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "외출 하나를 공유한 링크일 때만. 이때 trend는 비어 있다") SharedOuting outing,
+                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "기간 리포트의 요약. 소유자가 만들지 않았으면 null") String summary) {}
 
     @PostMapping("/pets/{petId}/reports")
     @ResponseStatus(HttpStatus.CREATED)
@@ -158,7 +164,28 @@ public class ShareController {
     public ApiResponse<TrendReport> report(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         ShareReport s = reportOf(id, household.idOf(userId));
         return ApiResponse.ok(new TrendReport(s.getId(), s.getPetId(), s.getFromDate(), s.getToDate(), s.getSessionCount(),
-            trendOf(s), List.of(), DISCLAIMER));
+            trendOf(s), List.of(), DISCLAIMER, s.getSummary(), narratives.enabled()));
+    }
+
+    public record ReportSummary(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String summary) {}
+
+    /** E001 요약 만들기. 이미 있으면 그대로 준다. 공유 링크로 밖에 나가는 문장이라 소유자만 만들고 지운다. */
+    @PostMapping("/reports/{id}/summary")
+    public ApiResponse<ReportSummary> createSummary(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        household.requireOwner(userId);
+        ShareReport s = reportOf(id, household.idOf(userId));
+        if (s.getSummary() != null) return ApiResponse.ok(new ReportSummary(s.getSummary()));
+        String name = pets.findById(s.getPetId()).map(Pet::getName).orElseThrow();
+        String text = narratives.summarize(id, s.getHouseholdId(), name, trendOf(s));
+        reports.saveSummary(id, text);
+        return ApiResponse.ok(new ReportSummary(text));
+    }
+
+    @DeleteMapping("/reports/{id}/summary")
+    public ApiResponse<Void> deleteSummary(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        household.requireOwner(userId);
+        reports.saveSummary(reportOf(id, household.idOf(userId)).getId(), null);
+        return ApiResponse.ok(null);
     }
 
     @PostMapping("/reports/{id}/share-links")
@@ -250,7 +277,7 @@ public class ShareController {
         ShareReport s = reports.findById(l.getReportId()).orElseThrow();
         Pet pet = pets.findById(s.getPetId()).orElseThrow();
         return ApiResponse.ok(new SharedView(new SharedPet(pet.getName(), pet.getSpecies()), new Period(s.getFromDate(), s.getToDate()),
-            trendOf(s), List.of(), DISCLAIMER, null)); // 대표 클립은 클립 생성 기능 이후에 채운다
+            trendOf(s), List.of(), DISCLAIMER, null, s.getSummary())); // 대표 클립은 클립 생성 기능 이후에 채운다
     }
 
     private SharedView outing(ShareLink l) {
@@ -263,7 +290,7 @@ public class ShareController {
         LocalDate day = s.getStartedAt().toLocalDate();
         return new SharedView(new SharedPet(pet.getName(), pet.getSpecies()), new Period(day, day), List.of(), List.of(), DISCLAIMER,
             new SharedOuting(s.getStartedAt(), r.grade(), r.anxietyIndex(), r.learning(), m.getCalmAfterSec(), m.getAnxietyOnsetSec(),
-                r.charts(), r.comparison().anxietyIndexDelta(), r.recommendations()));
+                r.charts(), r.comparison().anxietyIndexDelta(), r.recommendations()), null);
     }
 
     private List<ProgressService.ProgressPoint> trendOf(ShareReport s) {
