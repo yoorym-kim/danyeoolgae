@@ -35,10 +35,16 @@ public class NarrativeService {
     static final int MAX_LENGTH = 500;
     static final String PET = "{아이}";
     private static final Pattern NUMBER = Pattern.compile("\\d+(?:\\.\\d+)?");
-    /** 기간 요약에는 주차, 횟수, 점수가 섞여 있어 숫자만 보면 "4주차"의 4가 "4회"를 통과시킨다. 단위까지 같아야 한다. */
+    /** 숫자만 보면 "4주차"의 4가 "4회"를, "5분"의 5가 "5초"를 통과시킨다. 단위까지 같아야 한다. */
     private static final Pattern COUNTED = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(주차|주|회|점|시간|분|초)");
     private static final Pattern SYMBOL = Pattern.compile("\\{[^{}]*}");
     private static final Pattern FORBIDDEN = Pattern.compile("진단|치료|처방|투약|복용|약물|약을|질병|질환|증후군|분리\\s*불안|우울증");
+    private static final Pattern GRADE = Pattern.compile("등급[은이]?\\s*['\"‘“]?(안정|경미|불안)|(안정|경미|불안)['\"’”]?\\s*등급");
+    private static final String UP = "높아|높았|높은|높습|높고|올라|올랐|오르|오른|늘어|늘었|길어|길었|늦어|늦었|늦게|늦은";
+    private static final String DOWN = "낮아|낮았|낮은|낮습|낮고|내려|내렸|떨어|줄어|줄었|짧아|짧았|빨라|빨랐|빠르|빨리|일찍";
+    private static final Pattern RISE = Pattern.compile(UP), FALL = Pattern.compile(DOWN);
+    private static final Pattern CHANGED = Pattern.compile("(\\d+)\\s*(점|분|초)\\s*(?:정도|가량|쯤|만큼)?\\s*더?\\s*(?:(" + UP + ")|(" + DOWN + "))");
+    private static final Pattern FROM_TO = Pattern.compile("(\\d+)점에서\\s*(\\d+)점(?:으로|까지)?\\s*(?:(" + UP + ")|(" + DOWN + "))");
     private static final Logger log = LoggerFactory.getLogger(NarrativeService.class);
 
     private final ReportWriter writer;
@@ -68,7 +74,7 @@ public class NarrativeService {
         names.put(PET, facts.petName());
         for (String zone : facts.zoneStay().keySet()) names.put("{구역" + names.size() + "}", zone);
         String input = describe(m, facts, names);
-        String text = generate(householdId, input, names, writer::write, (reply, given) -> null, "세션 " + m.getSessionId());
+        String text = generate(householdId, input, names, writer::write, (reply, given) -> misjudged(reply, m.getGrade(), facts.indexDelta()), "세션 " + m.getSessionId());
         metrics.saveNarrative(m.getId(), text);
         return text;
     }
@@ -78,7 +84,7 @@ public class NarrativeService {
     /** E001 기간 리포트를 전문가가 빨리 읽도록 요약한다. 저장은 부른 쪽이 한다. */
     public String summarize(Long reportId, Long householdId, String petName, List<ProgressService.ProgressPoint> trend) {
         if (!writer.enabled()) throw new ApiException(HttpStatus.CONFLICT, "NARRATIVE_UNAVAILABLE", "지금은 요약을 만들 수 없습니다.");
-        return generate(householdId, describePeriod(trend), Map.of(PET, petName), writer::writePeriod, NarrativeService::miscounted, "기간 리포트 " + reportId);
+        return generate(householdId, describePeriod(trend), Map.of(PET, petName), writer::writePeriod, (reply, given) -> null, "기간 리포트 " + reportId);
     }
 
     /** 문장을 받아 검사하고 이름을 되돌린다. 쓸 수 없으면 한 번 더 받아 본다. */
@@ -96,6 +102,8 @@ public class NarrativeService {
                 break;
             }
             String problem = problem(text, input, names.keySet());
+            if (problem == null) problem = miscounted(text, input);
+            if (problem == null) problem = reversed(text, input);
             if (problem == null) problem = check.apply(text, input);
             if (problem == null) return restore(text, names);
             log.warn("{} 설명을 버림({}번째): {}", what, attempt, problem);
@@ -111,6 +119,45 @@ public class NarrativeService {
         Matcher used = COUNTED.matcher(text);
         while (used.find()) if (!given.contains(used.group(1) + used.group(2))) return "입력에 없는 값";
         return null;
+    }
+
+    /** 달라진 값은 입력과 같은데 높아지고 낮아진 방향이 거꾸로면 이유를 돌려준다. */
+    static String reversed(String text, String input) {
+        Set<String> given = new HashSet<>();
+        Matcher known = CHANGED.matcher(input);
+        while (known.find()) given.add(known.group(1) + known.group(2) + (known.group(3) != null));
+        Matcher used = CHANGED.matcher(text);
+        while (used.find()) {
+            String value = used.group(1) + used.group(2);
+            boolean up = used.group(3) != null;
+            if (given.contains(value + !up) && !given.contains(value + up)) return "거꾸로 쓴 변화";
+        }
+        Matcher range = FROM_TO.matcher(text);
+        while (range.find()) {
+            if ((Integer.parseInt(range.group(2)) > Integer.parseInt(range.group(1))) != (range.group(3) != null)) return "거꾸로 쓴 변화";
+        }
+        return null;
+    }
+
+    /** 등급을 다르게 적었거나, 숫자 없이 이전 외출과 비교한 말이 실제 변화와 거꾸로면 이유를 돌려준다. */
+    static String misjudged(String text, String grade, Integer delta) {
+        Matcher named = GRADE.matcher(text);
+        while (named.find()) {
+            if (!(named.group(1) != null ? named.group(1) : named.group(2)).equals(gradeName(grade))) return "다른 등급";
+        }
+        if (delta == null) return null;
+        for (String sentence : text.split("[.!?]")) {
+            // "지난번에는 높았는데"처럼 지난 외출만 말한 것은 비교가 아니다
+            if (!sentence.matches("(?s).*(이전|지난|저번).*(보다|비해|비교).*") || !sentence.contains("지수") && !sentence.contains("점수")) continue;
+            boolean rise = RISE.matcher(sentence).find(), fall = FALL.matcher(sentence).find();
+            // 둘 다 있으면 다른 것을 말한 것일 수 있어 버리지 않는다
+            if (rise != fall && (rise ? delta <= 0 : delta >= 0)) return "거꾸로 쓴 변화";
+        }
+        return null;
+    }
+
+    private static String gradeName(String grade) {
+        return switch (grade) { case "STABLE" -> "안정"; case "MILD" -> "경미"; default -> "불안"; };
     }
 
     /** 기록이 있는 주만 적고, 첫 주와 마지막 주의 차이는 여기서 계산해 넘긴다. 날짜는 보내지 않는다. */
@@ -153,7 +200,7 @@ public class NarrativeService {
         names.forEach((symbol, name) -> { if (!symbol.equals(PET)) symbols.put(name, symbol); });
         List<String> lines = new ArrayList<>();
         lines.add("이름: " + PET);
-        lines.add("등급: " + switch (m.getGrade()) { case "STABLE" -> "안정"; case "MILD" -> "경미"; default -> "불안"; });
+        lines.add("등급: " + gradeName(m.getGrade()));
         lines.add("불안지수: " + m.getAnxietyIndex() + "점" + (m.isLearning() ? " (잠정)" : ""));
         lines.add("영상 길이: " + time(m.getDurationSec()));
         if (m.getVisibleSec() != null) lines.add("아이가 화면에 보인 시간: " + time(m.getVisibleSec()));
