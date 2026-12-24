@@ -49,7 +49,7 @@ class PetUpdateTest {
 
     private JsonNode expected(long id, String name, String breed, String birthDate, String weight, String neutered) throws Exception {
         return om.readTree("{\"petId\":" + id + ",\"name\":" + name + ",\"species\":\"DOG\",\"breed\":" + breed + ",\"birthDate\":" + birthDate
-            + ",\"ageYears\":4,\"weightKg\":" + weight + ",\"neutered\":" + neutered + ",\"photoUrl\":null,\"deleted\":false}");
+            + ",\"ageYears\":4,\"weightKg\":" + weight + ",\"neutered\":" + neutered + ",\"photoUrl\":null,\"deleted\":false,\"sex\":null}");
     }
 
     @Test
@@ -103,16 +103,29 @@ class PetUpdateTest {
     }
 
     @Test
+    void P001_sexAndNameRule() throws Exception {
+        String t = token("pu5@example.com");
+        String url = "/api/v1/pets/" + send(t, post("/api/v1/pets"), "{\"name\":\"Coco 2\",\"species\":\"DOG\",\"sex\":\"FEMALE\"}").data().path("petId").asLong();
+        assertEquals("FEMALE", send(t, get(url), null).data().path("sex").asText());
+        assertEquals("MALE", send(t, patch(url), "{\"sex\":\"MALE\"}").data().path("sex").asText());
+        assertEquals("MALE", send(t, patch(url), "{\"breed\":\"푸들\"}").data().path("sex").asText());
+        assertEquals(true, send(t, patch(url), "{\"sex\":null}").data().path("sex").isNull());
+        assertEquals(400, send(t, patch(url), "{\"sex\":\"수컷\"}").status);
+        assertEquals(400, send(t, patch(url), "{\"name\":\"보리♥\"}").status);
+        assertEquals(400, send(t, post("/api/v1/pets"), "{\"name\":\"<b>\",\"species\":\"DOG\"}").status);
+    }
+
+    @Test
     void P003_openApiMarksRequiredAndNullable() throws Exception {
         JsonNode schemas = send(null, get("/api/v1/docs"), null).body.at("/components/schemas");
-        assertEquals(Set.of("petId", "name", "species", "breed", "birthDate", "ageYears", "weightKg", "neutered", "photoUrl", "deleted"),
+        assertEquals(Set.of("petId", "name", "species", "breed", "birthDate", "ageYears", "weightKg", "neutered", "photoUrl", "deleted", "sex"),
             required(schemas, "PetProfile"));
-        for (String f : new String[] {"breed", "birthDate", "ageYears", "weightKg", "neutered", "photoUrl"}) {
+        for (String f : new String[] {"breed", "birthDate", "ageYears", "weightKg", "neutered", "photoUrl", "sex"}) {
             assertEquals(true, schemas.at("/PetProfile/properties/" + f + "/nullable").asBoolean(), f);
         }
         Set<String> fields = new HashSet<>();
         schemas.at("/UpdatePetRequest/properties").fieldNames().forEachRemaining(fields::add);
-        assertEquals(Set.of("name", "breed", "birthDate", "weightKg", "neutered"), fields);
+        assertEquals(Set.of("name", "breed", "birthDate", "weightKg", "neutered", "sex"), fields);
         assertEquals(Set.of(), required(schemas, "UpdatePetRequest"));
     }
 

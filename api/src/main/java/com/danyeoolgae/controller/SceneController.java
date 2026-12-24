@@ -8,9 +8,8 @@ import com.danyeoolgae.repository.ZoneRepository;
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.danyeoolgae.service.ZoneService;
+import com.danyeoolgae.service.ZoneService.ZoneIn;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -27,19 +26,18 @@ public class SceneController {
     private final SceneRepository scenes;
     private final ZoneRepository zones;
     private final CurrentHousehold household;
-    private final ObjectMapper om;
+    private final ZoneService zoneService;
 
-    public SceneController(SceneRepository scenes, ZoneRepository zones, CurrentHousehold household, ObjectMapper om) {
+    public SceneController(SceneRepository scenes, ZoneRepository zones, CurrentHousehold household, ZoneService zoneService) {
         this.scenes = scenes;
         this.zones = zones;
         this.household = household;
-        this.om = om;
+        this.zoneService = zoneService;
     }
 
     public record CreateScene(@NotBlank @Size(max = 20) String name) {}
     public record SceneDto(Long sceneId, String name) {}
     public record SceneItem(Long sceneId, String name, long zoneCount) {}
-    public record ZoneIn(@NotBlank @Size(max = 10) String name, @NotNull List<List<Double>> polygon, String origin) {}
     public record PutZones(@NotNull @Valid List<ZoneIn> zones) {}
     public record ZoneOut(Long zoneId, String name, String origin, List<List<Double>> polygon) {}
 
@@ -68,34 +66,12 @@ public class SceneController {
     public ApiResponse<java.util.Map<String, Object>> putZones(@AuthenticationPrincipal Long userId,
                                                               @PathVariable Long id, @Valid @RequestBody PutZones r) {
         Scene s = find(userId, id);
-        for (ZoneIn z : r.zones()) validate(z);
-        zones.deleteBySceneId(s.getId());
-        zones.flush();
-        for (ZoneIn z : r.zones()) {
-            String origin = "AUTO".equals(z.origin()) ? "AUTO" : "MANUAL";
-            try {
-                zones.save(new Zone(s.getId(), z.name(), origin, om.writeValueAsString(z.polygon())));
-            } catch (JsonProcessingException e) {
-                throw new IllegalStateException(e);
-            }
-        }
+        zoneService.replace(s.getId(), r.zones());
         return ApiResponse.ok(java.util.Map.of("sceneId", s.getId(), "zoneCount", r.zones().size()));
     }
 
-    private void validate(ZoneIn z) {
-        List<List<Double>> p = z.polygon();
-        boolean ok = p.size() >= 3 && p.size() <= 8 && p.stream().allMatch(pt ->
-            pt != null && pt.size() == 2 && pt.stream().allMatch(v -> v != null && v >= 0 && v <= 1));
-        if (!ok) throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_POLYGON", "구역은 점 3~8개, 좌표는 0~1이어야 합니다.");
-    }
-
     private ZoneOut toOut(Zone z) {
-        try {
-            return new ZoneOut(z.getId(), z.getName(), z.getOrigin(),
-                om.readValue(z.getPolygonJson(), new TypeReference<List<List<Double>>>() {}));
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        return new ZoneOut(z.getId(), z.getName(), z.getOrigin(), zoneService.polygon(z));
     }
 
     private Scene find(Long userId, Long id) {

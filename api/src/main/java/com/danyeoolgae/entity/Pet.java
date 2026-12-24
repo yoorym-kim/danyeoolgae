@@ -15,6 +15,7 @@ public class Pet {
     private String name;
     private String species;
     private String breed;
+    private String sex;
     private LocalDate birthDate;
     private Integer ageYears;
     private BigDecimal weightKg;
@@ -26,7 +27,8 @@ public class Pet {
     protected Pet() {}
 
     public Pet(Long householdId, String name, String species, String breed, LocalDate birthDate,
-               Integer ageYears, BigDecimal weightKg, Boolean neutered) {
+               Integer ageYears, BigDecimal weightKg, Boolean neutered, String sex) {
+        this.sex = sex;
         this.householdId = householdId;
         this.name = name;
         this.species = species;
@@ -38,7 +40,8 @@ public class Pet {
         this.createdAt = LocalDateTime.now();
     }
 
-    public void update(String name, String breed, LocalDate birthDate, BigDecimal weightKg, Boolean neutered) {
+    public void update(String name, String breed, LocalDate birthDate, BigDecimal weightKg, Boolean neutered, String sex) {
+        this.sex = sex;
         this.name = name;
         this.breed = breed;
         this.birthDate = birthDate;
@@ -52,6 +55,8 @@ public class Pet {
     public String getName() { return name; }
     public String getSpecies() { return species; }
     public String getBreed() { return breed; }
+    /** MALE, FEMALE. 입력하지 않았으면 null */
+    public String getSex() { return sex; }
     public LocalDate getBirthDate() { return birthDate; }
     public Integer getAgeYears() { return ageYears; }
     public BigDecimal getWeightKg() { return weightKg; }

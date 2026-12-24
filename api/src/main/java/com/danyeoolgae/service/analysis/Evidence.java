@@ -13,9 +13,13 @@ import java.util.Set;
 public final class Evidence {
     /**
      * reasons: ONSET 불안 신호 시작, DOOR 문 앞에 가장 오래 머묾, PACING 가장 오래 서성임, ABNORMAL 평소와 다른 행동 신호, CALM 진정 시작.
+     * REST 가장 오래 편안히 있음, ACTIVE 가장 오래 움직임은 위 장면이 적을 때만 채운다. 별일 없던 외출도 무엇을 보고 판단했는지 보여 주기 위해서다.
      * 한 구간이 여러 이유가 될 수 있다.
      */
     public record Moment(Set<String> reasons, int startSec, int endSec, String zone, String snapshotKey) {}
+
+    /** 이보다 적게 골랐으면 REST, ACTIVE로 채운다(제안값). */
+    private static final int ENOUGH = 3;
 
     private Evidence() {}
 
@@ -24,18 +28,41 @@ public final class Evidence {
         List<JsonNode> events = MetricsCalculator.eventsOfPrimary(result.path("events"));
         Map<JsonNode, Set<String>> picked = new LinkedHashMap<>();
         first(events, MetricsCalculator::isOnset).ifPresent(e -> add(picked, e, "ONSET"));
-        longest(events, e -> state(e) && !calm(e) && MetricsCalculator.isDoorZone(e.path("zone").asText(null)))
+        longest(events, e -> state(e) && !MetricsCalculator.isCalm(e) && MetricsCalculator.isDoorZone(e.path("zone").asText(null)))
             .ifPresent(e -> add(picked, e, "DOOR"));
         longest(events, e -> state(e) && "PACING".equals(e.path("label").asText())).ifPresent(e -> add(picked, e, "PACING"));
         first(events, e -> "ABNORMAL".equals(e.path("type").asText())).ifPresent(e -> add(picked, e, "ABNORMAL"));
         Integer calmAt = MetricsCalculator.firstCalm(events);
         if (calmAt != null) {
-            first(events, e -> state(e) && calm(e) && e.path("startSec").asInt() == calmAt).ifPresent(e -> add(picked, e, "CALM"));
+            first(events, e -> state(e) && MetricsCalculator.isCalm(e) && e.path("startSec").asInt() == calmAt).ifPresent(e -> add(picked, e, "CALM"));
         }
+        fill(picked, events, MetricsCalculator::isCalm, "REST");
+        fill(picked, events, e -> Set.of("WALKING", "PACING").contains(e.path("label").asText()), "ACTIVE");
         List<Moment> out = new ArrayList<>();
         picked.forEach((e, reasons) -> out.add(new Moment(reasons, e.path("startSec").asInt(), e.path("endSec").asInt(),
             e.path("zone").asText(null), e.path("snapshotKey").asText(null))));
         out.sort(Comparator.comparingInt(Moment::startSec));
+        return out;
+    }
+
+    /** 시간 순서로 본 상태. REST 편안히 있음, MOVE 걸어 다님, PACING 서성임, WAIT 서 있거나 문 앞에 머묾. 안 보인 시간은 비어 있다. */
+    public record Span(String kind, int startSec, int endSec) {}
+
+    /** 같은 상태가 이어지면 하나로 합친다. */
+    public static List<Span> timeline(JsonNode result) {
+        List<Span> out = new ArrayList<>();
+        for (JsonNode e : MetricsCalculator.eventsOfPrimary(result.path("events"))) {
+            if (!state(e)) continue;
+            String label = e.path("label").asText();
+            String kind = "PACING".equals(label) ? "PACING" : "WALKING".equals(label) ? "MOVE" : MetricsCalculator.isCalm(e) ? "REST" : "WAIT";
+            int start = e.path("startSec").asInt(), end = e.path("endSec").asInt();
+            Span last = out.isEmpty() ? null : out.get(out.size() - 1);
+            if (last != null && last.kind().equals(kind) && start - last.endSec() <= 1) {
+                out.set(out.size() - 1, new Span(kind, last.startSec(), Math.max(last.endSec(), end)));
+            } else {
+                out.add(new Span(kind, start, end));
+            }
+        }
         return out;
     }
 
@@ -45,7 +72,10 @@ public final class Evidence {
 
     private static boolean state(JsonNode e) { return "STATE".equals(e.path("type").asText()); }
 
-    private static boolean calm(JsonNode e) { return MetricsCalculator.CALM.contains(e.path("label").asText()); }
+    private static void fill(Map<JsonNode, Set<String>> picked, List<JsonNode> events, java.util.function.Predicate<JsonNode> p, String reason) {
+        if (picked.size() >= ENOUGH) return;
+        longest(events, e -> state(e) && p.test(e) && !picked.containsKey(e)).ifPresent(e -> add(picked, e, reason));
+    }
 
     private static java.util.Optional<JsonNode> first(List<JsonNode> events, java.util.function.Predicate<JsonNode> p) {
         return events.stream().filter(p).findFirst();

@@ -13,6 +13,7 @@ import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.service.SessionEventService;
 import com.danyeoolgae.service.TrackService;
+import com.danyeoolgae.service.ZoneService;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.danyeoolgae.repository.PetRepository;
@@ -23,6 +24,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import com.danyeoolgae.config.TimeConfig;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.OptBoolean;
@@ -52,12 +54,14 @@ public class SessionController {
     private final SessionMetricsRepository metrics;
     private final Clock clock;
     private final TrackService trackService;
+    private final ZoneService zones;
     static final int CLOCK_SKEW_MINUTES = 5; // 기기 시계 오차 허용
     static final String STARTED_AT = "세션 시작 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss, 소수 초가 붙을 수 있음)";
 
     public SessionController(SessionRepository sessions, SessionPetRepository sessionPets, SceneRepository scenes,
                              PetRepository pets, CurrentHousehold household, SessionEventService eventService,
-                             SessionMetricsRepository metrics, Clock clock, TrackService trackService) {
+                             SessionMetricsRepository metrics, Clock clock, TrackService trackService, ZoneService zones) {
+        this.zones = zones;
         this.trackService = trackService;
         this.sessions = sessions;
         this.sessionPets = sessionPets;
@@ -72,7 +76,9 @@ public class SessionController {
     public record CreateSession(@NotNull Long sceneId, @NotEmpty List<Long> petIds, @NotBlank String mode,
                                 @Min(1) @Max(720) Integer plannedMinutes,
                                 @Schema(description = STARTED_AT + ". 생략하면 현재 시각")
-                                @JsonFormat(lenient = OptBoolean.FALSE) LocalDateTime startedAt) {} // Z를 버리지 않고 거부
+                                @JsonFormat(lenient = OptBoolean.FALSE) LocalDateTime startedAt,
+                                @Schema(description = "이 영상 화면에 맞춰 정한 구역. 분석에 이 값을 쓰고, 다음에 다시 쓰도록 장면에도 저장한다. 빈 목록이면 구역 없이 분석하고 장면은 그대로 둔다. 생략하면 장면의 구역을 쓴다")
+                                @Valid @Size(max = 20) List<ZoneService.ZoneIn> zones) {} // Z를 버리지 않고 거부
     public record SessionCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status) {}
     public record SessionDetail(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double progress,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String modelVersion,
@@ -106,8 +112,12 @@ public class SessionController {
             pets.findByIdAndHouseholdIdAndDeletedAtIsNull(petId, hid)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "우리 가구의 반려동물이 아닙니다."));
         }
-        Session s = sessions.save(new Session(hid, r.sceneId(), r.mode(), r.plannedMinutes(),
-            r.startedAt() != null ? r.startedAt() : now, now));
+        Session s = new Session(hid, r.sceneId(), r.mode(), r.plannedMinutes(), r.startedAt() != null ? r.startedAt() : now, now);
+        if (r.zones() != null) {
+            s.setZonesJson(zones.snapshot(r.zones()));
+            if (!r.zones().isEmpty()) zones.replace(r.sceneId(), r.zones());
+        }
+        sessions.save(s);
         r.petIds().stream().distinct().forEach(id -> sessionPets.save(new SessionPet(s.getId(), id)));
         return ApiResponse.ok(new SessionCreated(s.getId(), s.getStatus()));
     }

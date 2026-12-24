@@ -19,7 +19,7 @@ jobs:
       - run: ./gradlew test bootJar
       # 실제 PostgreSQL과 배포 구성으로 띄워 본다
       - run: |
-          docker build -t danyeoolgae-api:ci . || { sleep 30; docker build -t danyeoolgae-api:ci .; }  # 기본 이미지 저장소가 잠시 거절할 때가 있다
+          docker build -t danyeoolgae-api:ci . || docker build -t danyeoolgae-api:ci --build-arg BASE=eclipse-temurin:21-jre .
           ../infra/deploy/smoke.sh danyeoolgae-api:ci
   worker:
     runs-on: ubuntu-latest
@@ -47,21 +47,35 @@ jobs:
       INSTANCE: ${{ vars.EC2_INSTANCE_ID }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: 최신 커밋인지 확인 # 이어서 머지하면 먼저 시작한 실행이 늦게 끝나 옛 버전으로 덮어쓸 수 있다
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          [ -n "$latest" ]
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "더 새로운 커밋($latest)이 있어 배포하지 않는다"
+            echo "STALE=1" >> "$GITHUB_ENV"
+          fi
+      - if: env.STALE != '1'
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew bootJar
+      - if: env.STALE != '1'
+        uses: gradle/actions/setup-gradle@v4
+      - if: env.STALE != '1'
+        run: ./gradlew bootJar
         working-directory: api
-      - uses: aws-actions/configure-aws-credentials@v6
+      - if: env.STALE != '1'
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-northeast-2
       - name: 이미지 올리기
+        if: env.STALE != '1'
         run: |
           aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGE%%/*}"
-          docker build -t "$IMAGE" api || { sleep 30; docker build -t "$IMAGE" api; }
+          docker build -t "$IMAGE" api || docker build -t "$IMAGE" --build-arg BASE=eclipse-temurin:21-jre api
           docker push "$IMAGE"
       - name: 서버에 배포
+        if: env.STALE != '1'
         run: bash infra/deploy/release.sh
