@@ -22,6 +22,10 @@ public interface SessionMetricsRepository extends JpaRepository<SessionMetrics, 
     @Query("delete from SessionMetrics m where m.sessionId = :sessionId")
     void deleteBySessionId(@Param("sessionId") Long sessionId);
 
+    @Modifying
+    @Query("delete from SessionMetrics m where m.sessionId = :sessionId and m.petId = :petId")
+    void deleteBySessionIdAndPetId(@Param("sessionId") Long sessionId, @Param("petId") Long petId);
+
     /** 문장을 만드는 사이에 다시 지정해 지표가 사라졌으면 아무것도 바꾸지 않는다. */
     @Modifying
     @Transactional

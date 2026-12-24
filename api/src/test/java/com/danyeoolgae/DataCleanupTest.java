@@ -172,6 +172,8 @@ class DataCleanupTest {
     void M003_withdrawalClosesAccountAndDeletesFilesNow() throws Exception {
         Home h = home("dc3@example.com"), other = home("dc4@example.com");
         long sid = analyzed(h), otherSid = analyzed(other), running = uploaded(h);
+        assertEquals(200, send(h.token, put("/api/v1/sessions/" + sid + "/corrections"),
+            Map.of("items", List.of(Map.of("startSec", 100, "endSec", 400, "actual", "REST")))).status);
         worker(running, "/analysis-start", null);
         String photo = send(h.token, put("/api/v1/pets/" + h.pet + "/photo").contentType(MediaType.IMAGE_PNG).content(PNG), null).data().path("photoUrl").asText();
         String video = send(h.token, get("/api/v1/sessions/" + sid + "/evidence"), null).data().path("videoUrl").asText();

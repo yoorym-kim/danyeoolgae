@@ -2,10 +2,14 @@ package com.danyeoolgae.service;
 
 import com.danyeoolgae.entity.AnalysisResult;
 import com.danyeoolgae.entity.Session;
+import com.danyeoolgae.entity.SessionMetrics;
 import com.danyeoolgae.entity.TrackAssignment;
 import com.danyeoolgae.infra.storage.VideoStorage;
 import com.danyeoolgae.repository.AnalysisResultRepository;
+import com.danyeoolgae.repository.SessionCorrectionRepository;
+import com.danyeoolgae.repository.SessionPetRepository;
 import com.danyeoolgae.repository.TrackAssignmentRepository;
+import com.danyeoolgae.service.analysis.Corrections;
 import com.danyeoolgae.service.analysis.Evidence;
 import com.danyeoolgae.service.analysis.Tracks;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -49,13 +53,17 @@ public class EvidenceService {
 
     private final AnalysisResultRepository results;
     private final TrackAssignmentRepository assignments;
+    private final SessionPetRepository sessionPets;
+    private final SessionCorrectionRepository corrections;
     private final VideoStorage storage;
     private final ObjectMapper om;
     private final DataCleanup cleanup;
     private final ZoneService zones;
 
     public EvidenceService(AnalysisResultRepository results, TrackAssignmentRepository assignments, VideoStorage storage, ObjectMapper om,
-                           DataCleanup cleanup, ZoneService zones) {
+                           DataCleanup cleanup, ZoneService zones, SessionPetRepository sessionPets, SessionCorrectionRepository corrections) {
+        this.sessionPets = sessionPets;
+        this.corrections = corrections;
         this.results = results;
         this.assignments = assignments;
         this.storage = storage;
@@ -64,17 +72,27 @@ public class EvidenceService {
         this.zones = zones;
     }
 
-    /** @param multi 여러 마리 세션이면 petId에 지정된 트랙만 본다. */
-    public SessionEvidence of(Session s, Long petId, boolean multi) {
+    /** 이 아이의 원본 분석 결과. 여러 마리 세션이면 petId에 지정된 트랙만 합친다. */
+    public JsonNode original(Session s, Long petId) {
         JsonNode payload = results.findBySessionId(s.getId()).stream().findFirst().map(this::read).orElse(om.createObjectNode());
-        if (multi) {
+        if (sessionPets.findBySessionIdIn(List.of(s.getId())).size() > 1) {
             Set<Integer> mine = assignments.findBySessionId(s.getId()).stream()
                 .filter(a -> a.getPetId().equals(petId)).map(TrackAssignment::getTrackId).collect(Collectors.toSet());
             payload = Tracks.merge(payload, mine);
         }
+        return payload;
+    }
+
+    /** 보호자가 고친 구간까지 덧씌운 결과. 지표도 같은 결과로 계산한다. */
+    public JsonNode corrected(Session s, SessionMetrics m) {
+        return Corrections.apply(original(s, m.getPetId()), corrections.of(s.getId(), m.getPetId()), m.getDurationSec());
+    }
+
+    public SessionEvidence of(Session s, SessionMetrics m) {
+        JsonNode payload = corrected(s, m);
         boolean deleted = s.getFilesDeletedAt() != null;
-        List<EvidenceMoment> moments = Evidence.pick(payload).stream().map(m -> new EvidenceMoment(m.reasons().stream().map(Reason::valueOf).toList(),
-            m.startSec(), m.endSec(), m.zone(), deleted ? null : storage.presignSessionFile(s.getId(), m.snapshotKey(), VIDEO_TTL))).toList();
+        List<EvidenceMoment> moments = Evidence.pick(payload).stream().map(e -> new EvidenceMoment(e.reasons().stream().map(Reason::valueOf).toList(),
+            e.startSec(), e.endSec(), e.zone(), deleted ? null : storage.presignSessionFile(s.getId(), e.snapshotKey(), VIDEO_TTL))).toList();
         return new SessionEvidence(deleted || s.getObjectKey() == null ? null : storage.presignGet(s.getObjectKey(), VIDEO_TTL),
             cleanup.videoExpiresAt(s.getCreatedAt()), deleted, moments, zones.of(s.getZonesJson()).stream().map(z -> new EvidenceZone(z.name(), z.polygon())).toList(),
             Evidence.timeline(payload).stream().map(t -> new TimelineSpan(TimelineKind.valueOf(t.kind()), t.startSec(), t.endSec())).toList());

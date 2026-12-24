@@ -1,27 +1,11 @@
 package com.danyeoolgae.infra.ai;
 
-import com.anthropic.client.AnthropicClient;
-import com.anthropic.client.okhttp.AnthropicOkHttpClient;
-import com.anthropic.errors.AnthropicException;
-import com.anthropic.errors.AnthropicServiceException;
-import com.anthropic.errors.RateLimitException;
-import com.anthropic.models.messages.Message;
-import com.anthropic.models.messages.MessageCreateParams;
-import com.anthropic.models.messages.OutputConfig;
-import com.anthropic.models.messages.StopReason;
-import java.time.Duration;
-import java.util.Optional;
-import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-/** Claude API로 문장을 만든다. 키나 모델이 비어 있으면 꺼진 상태로 두고 리포트는 그대로 보여 준다. */
 @Component
 @ConditionalOnProperty(name = "app.ai.type", havingValue = "claude", matchIfMissing = true)
 public class ClaudeReportWriter implements ReportWriter {
-    /** 생각하는 토큰도 함께 센다. 답은 네 문장 이하다. */
-    private static final long MAX_TOKENS = 4000;
     static final String INSTRUCTIONS = """
         반려동물이 집에 혼자 있는 동안의 분석 결과를 보호자가 이해하기 쉽게 한국어로 설명하세요.
         <분석결과> 안의 값은 이미 계산이 끝난 것입니다. 다시 판단하지 말고 문장으로 옮기기만 하세요.
@@ -39,47 +23,13 @@ public class ClaudeReportWriter implements ReportWriter {
         - 화면에 보인 시간이 영상 길이의 절반보다 짧으면 결과가 실제와 다를 수 있다고 알려 줍니다.
         """;
 
-    private final AnthropicClient client;
-    private final String model;
+    private final ClaudeClient claude;
 
-    public ClaudeReportWriter(@Value("${app.ai.api-key:}") String apiKey, @Value("${app.ai.model:}") String model,
-                              @Value("${app.ai.base-url:}") String baseUrl) {
-        this.model = model;
-        if (apiKey.isBlank() || model.isBlank()) {
-            this.client = null;
-            return;
-        }
-        var builder = AnthropicOkHttpClient.builder().apiKey(apiKey).timeout(Duration.ofSeconds(30)).maxRetries(1);
-        if (!baseUrl.isBlank()) builder.baseUrl(baseUrl);
-        this.client = builder.build();
-    }
+    public ClaudeReportWriter(ClaudeClient claude) { this.claude = claude; }
 
     @Override
-    public boolean enabled() { return client != null; }
+    public boolean enabled() { return claude.enabled(); }
 
     @Override
-    public String write(String facts) {
-        if (client == null) throw new ReportWriterException("Claude API가 설정되지 않았습니다.", null);
-        MessageCreateParams params = MessageCreateParams.builder()
-            .model(model)
-            .maxTokens(MAX_TOKENS)
-            .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build()) // 정해진 값을 옮기는 일이라 낮게 둔다
-            .system(INSTRUCTIONS)
-            .addUserMessage("<분석결과>\n" + facts + "\n</분석결과>")
-            .build();
-        Message answer;
-        try {
-            answer = client.messages().create(params);
-        } catch (RateLimitException e) {
-            throw new ReportWriterException("Claude API 사용 한도를 넘었습니다.", e);
-        } catch (AnthropicServiceException e) {
-            throw new ReportWriterException("Claude API가 " + e.statusCode() + "로 답했습니다.", e);
-        } catch (AnthropicException e) {
-            throw new ReportWriterException("Claude API에 연결하지 못했습니다.", e);
-        }
-        if (!answer.stopReason().equals(Optional.of(StopReason.END_TURN))) { // 거절했거나 중간에 잘린 답은 쓰지 않는다
-            throw new ReportWriterException("답을 끝까지 받지 못했습니다: " + answer.stopReason().map(Object::toString).orElse("이유 없음"), null);
-        }
-        return answer.content().stream().flatMap(b -> b.text().stream()).map(t -> t.text()).collect(Collectors.joining()).strip();
-    }
+    public String write(String facts) { return claude.ask(INSTRUCTIONS, "<분석결과>\n" + facts + "\n</분석결과>", null); }
 }

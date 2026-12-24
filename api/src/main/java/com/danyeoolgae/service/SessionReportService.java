@@ -1,8 +1,14 @@
 package com.danyeoolgae.service;
 
+import com.danyeoolgae.entity.Pet;
 import com.danyeoolgae.entity.Session;
 import com.danyeoolgae.entity.SessionMetrics;
+import com.danyeoolgae.entity.SessionPet;
+import com.danyeoolgae.entity.SessionStatus;
+import com.danyeoolgae.global.exception.ApiException;
+import com.danyeoolgae.repository.PetRepository;
 import com.danyeoolgae.repository.SessionMetricsRepository;
+import com.danyeoolgae.repository.SessionPetRepository;
 import com.danyeoolgae.repository.SessionRepository;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -11,8 +17,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /** R009 외출 하나의 리포트를 만든다. 보호자 화면과 공유 링크가 같은 값을 쓴다. */
@@ -21,13 +30,17 @@ public class SessionReportService {
     public static final String DISCLAIMER = "기록과 참고 자료이며 전문가 상담을 권고합니다";
 
     private final SessionRepository sessions;
+    private final SessionPetRepository sessionPets;
+    private final PetRepository pets;
     private final SessionMetricsRepository metrics;
     private final MetricsService metricsService;
     private final SuggestionService suggestions;
     private final ObjectMapper om;
 
     public SessionReportService(SessionRepository sessions, SessionMetricsRepository metrics, MetricsService metricsService,
-                                SuggestionService suggestions, ObjectMapper om) {
+                                SuggestionService suggestions, ObjectMapper om, SessionPetRepository sessionPets, PetRepository pets) {
+        this.sessionPets = sessionPets;
+        this.pets = pets;
         this.sessions = sessions;
         this.metrics = metrics;
         this.metricsService = metricsService;
@@ -56,6 +69,38 @@ public class SessionReportService {
     public record Recommendation(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"KEEP", "EXTEND", "STEP_BACK", "NONE"}) String type, @JsonInclude(JsonInclude.Include.NON_NULL) Integer plannedMinutes,
                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String text,
                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "다음 외출에서 해 볼 일. 차례대로") List<String> steps) {}
+
+    public record Loaded(Session session, SessionMetrics metrics) {}
+
+    /** 볼 수 있는 기록 하나. petId가 없으면 지표가 있는 아이 중 petId가 가장 작은 아이. */
+    public Loaded load(Long householdId, Long id, Long petId) {
+        Session s = sessions.findByIdAndHouseholdId(id, householdId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
+        if (s.getStatus() != SessionStatus.ANALYZED) {
+            throw new ApiException(HttpStatus.CONFLICT, "INVALID_SESSION_STATE", "분석이 끝난 세션만 볼 수 있습니다.");
+        }
+        List<Long> petIds = sessionPets.findBySessionIdIn(List.of(id)).stream().map(SessionPet::getPetId).toList();
+        if (petId != null && !petIds.contains(petId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "이 세션의 반려동물이 아닙니다.");
+        }
+        SessionMetrics m = metrics.findBySessionId(id).stream()
+            .filter(x -> petId == null || x.getPetId().equals(petId))
+            .min(Comparator.comparing(SessionMetrics::getPetId))
+            .orElseThrow(() -> petIds.size() > 1
+                ? new ApiException(HttpStatus.CONFLICT, "PETS_NOT_ASSIGNED", "어느 아이인지 먼저 지정해 주세요.")
+                : new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "지표를 찾을 수 없습니다."));
+        return new Loaded(s, m);
+    }
+
+    /** AI에게 보낼 값. */
+    public NarrativeService.Facts facts(Session session, SessionMetrics m) {
+        SessionReport r = of(session, m);
+        Comparison c = r.comparison();
+        Map<String, String> changes = new LinkedHashMap<>();
+        c.changes().forEach(z -> changes.put(z.zone(), z.note()));
+        return new NarrativeService.Facts(pets.findById(m.getPetId()).map(Pet::getName).orElseThrow(), metricsService.zoneStay(m),
+            c.previous() == null ? null : c.previous().anxietyIndex(), c.anxietyIndexDelta(), changes, r.recommendations().get(0).text());
+    }
 
     public SessionReport of(Session session, SessionMetrics m) {
         List<SessionMetrics> prev = metrics.earlier(m.getPetId(), session.getStartedAt(), session.getId());

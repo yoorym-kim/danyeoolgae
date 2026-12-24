@@ -46,14 +46,18 @@ public class SessionMetrics {
         this.createdAt = LocalDateTime.now();
     }
 
-    /** 외출의 순서가 바뀌어 다시 매긴 점수. 점수가 달라지면 그 점수로 쓴 설명은 버린다. */
-    public void rescore(Integer anxietyIndex, String grade, boolean learning, String baselineJson) {
-        if (!anxietyIndex.equals(this.anxietyIndex) || !grade.equals(this.grade) || learning != this.learning) this.narrative = null;
+    /** 외출의 순서나 앞선 기록이 바뀌어 다시 매긴 점수. 점수가 달라지면 그 점수로 쓴 설명은 버리고 true를 돌려준다. */
+    public boolean rescore(Integer anxietyIndex, String grade, boolean learning, String baselineJson) {
+        boolean changed = !anxietyIndex.equals(this.anxietyIndex) || !grade.equals(this.grade) || learning != this.learning;
+        if (changed) this.narrative = null;
         this.anxietyIndex = anxietyIndex;
         this.grade = grade;
         this.learning = learning;
         this.baselineJson = baselineJson;
+        return changed;
     }
+
+    public void forgetNarrative() { this.narrative = null; }
 
     public Long getId() { return id; }
     /** 쉬운 문장으로 옮긴 설명. 만들기 전에는 null. */
