@@ -183,3 +183,30 @@ def test_V003_증강과_라벨_완화로_학습하고_다른_설정으로는_이
     result = bt.main(["eval", str(strips), str(tmp_path / "a" / "best.pt"), "--split", "val", "--view", "dark",
                       "--out", str(tmp_path / "v.json"), "--workers", "0"])
     assert result["view"] == "dark" and set(result["rest"]) == {"window", "smoothed"}
+
+
+def test_V003_가중치_평균은_학습을_바꾸지_않고_이어서_해도_같다(tmp_path):
+    fake_strips(tmp_path / "s")
+    plain = bt.main(train_args(tmp_path / "s", tmp_path / "a"))
+    ema = bt.main(train_args(tmp_path / "s", tmp_path / "b", "--ema", "0.9"))
+    assert [h["train_loss"] for h in plain["history"]] == [h["train_loss"] for h in ema["history"]]
+    first = [*train_args(tmp_path / "s", tmp_path / "c", "--ema", "0.9", "--keep-last"), "--epochs", "1"]
+    bt.main(first)
+    resumed = bt.main(train_args(tmp_path / "s", tmp_path / "c", "--ema", "0.9", "--keep-last", "--resume", str(tmp_path / "c" / "epoch_01.pt")))
+    assert resumed["history"][1]["val_window_macro_f1_ema"] == pytest.approx(ema["history"][1]["val_window_macro_f1_ema"])
+    assert not (tmp_path / "c" / "epoch_01.pt").exists() and (tmp_path / "c" / "best_ema.pt").exists()
+    out, probs = tmp_path / "v.json", tmp_path / "v.npz"
+    bt.main(["eval", str(tmp_path / "s"), str(tmp_path / "c" / "best_ema.pt"), "--split", "val", "--out", str(out), "--probs", str(probs), "--workers", "0"])
+    import numpy as np
+    assert len(np.load(probs)["path"]) == json.loads(out.read_text(encoding="utf-8"))["window"]["n"]
+
+
+def test_V003_증강은_일부만_켤_수_있고_학습에서만_폴더를_뺀다(tmp_path):
+    x = torch.rand(8, 3, 32, 32)
+    import behavior_augment as ba
+    assert all(torch.equal(ba.camera(x, bt.random.Random(s), parts=()), x) for s in range(20))
+    fake_strips(tmp_path)
+    with pytest.raises(SystemExit):
+        bt.main(train_args(tmp_path, tmp_path / "a", "--exclude-folders", "없는폴더"))
+    with pytest.raises(SystemExit):
+        bt.main(train_args(tmp_path, tmp_path / "a", "--augment-parts", "없는증강"))

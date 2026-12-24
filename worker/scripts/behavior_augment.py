@@ -44,18 +44,22 @@ def shift(x, scale, dx, dy, degrees):
     return F.grid_sample(x, F.affine_grid(theta, x.shape, align_corners=False), align_corners=False)
 
 
-def camera(x, rng=random):
-    """학습용. 고정 카메라에서 생기는 변화를 섞는다."""
-    if rng.random() < 0.8:
+PARTS = ("shift", "cover", "dark", "light", "shrink")
+
+
+def camera(x, rng=random, parts=PARTS):
+    """학습용. 고정 카메라에서 생기는 변화를 섞는다. parts로 일부만 켜서 무엇이 효과가 있는지 가른다."""
+    if rng.random() < 0.8 and "shift" in parts:
         x = shift(x, rng.uniform(0.8, 1.2), rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), rng.uniform(-10, 10))
-    if rng.random() < 0.3:
+    if rng.random() < 0.3 and "cover" in parts:
         x = cover(x, rng.uniform(0.05, 0.3), rng)
     if rng.random() < 0.15:
-        x = darken(x, rng.uniform(0.3, 0.9), rng.uniform(0, 0.06), rng)
-    elif rng.random() < 0.6:
+        if "dark" in parts:
+            x = darken(x, rng.uniform(0.3, 0.9), rng.uniform(0, 0.06), rng)
+    elif rng.random() < 0.6 and "light" in parts:
         mean = x.mean()
         x = (((x - mean) * rng.uniform(0.7, 1.3) + mean) * rng.uniform(0.6, 1.3)).clamp(0, 1)
-    if rng.random() < 0.5:
+    if rng.random() < 0.5 and "shrink" in parts:
         x = shrink(x, rng.randint(40, 160))
     return x
 
