@@ -1,5 +1,6 @@
 package com.danyeoolgae.service;
 
+import com.danyeoolgae.entity.HouseholdMember;
 import com.danyeoolgae.repository.HouseholdMemberRepository;
 
 import com.danyeoolgae.global.exception.ApiException;
@@ -17,5 +18,12 @@ public class CurrentHousehold {
         return members.findByUserId(userId)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "가구를 찾을 수 없습니다."))
             .getHouseholdId();
+    }
+
+    /** F003 삭제와 공유 링크는 소유자만 할 수 있다. */
+    public void requireOwner(Long userId) {
+        if (!members.findByUserId(userId).map(HouseholdMember::isOwner).orElse(false)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "가구 소유자만 할 수 있습니다.");
+        }
     }
 }

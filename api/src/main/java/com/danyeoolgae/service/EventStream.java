@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
@@ -37,6 +38,8 @@ public class EventStream {
     }
     public record StatusData(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status,
                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double progress) {}
+    /** 다른 가구로 옮겼거나 탈퇴함. */
+    public record HouseholdChanged(Long userId) {}
     public record AlertCreated(Long userId, String type, Long sessionId) {}
 
     private record Client(Long userId, Long householdId, SseEmitter emitter) {}
@@ -75,6 +78,12 @@ public class EventStream {
         clients.getOrDefault(e.userId, new ConcurrentLinkedDeque<>())
             .forEach(c -> send(c, SseEmitter.event().name("alert.created")
                 .data(new AlertData(e.type, e.sessionId), MediaType.APPLICATION_JSON)));
+    }
+
+    /** 떠난 가구의 소식을 더 받지 않게 끊는다. 화면은 다시 연결하면서 새 가구로 바뀐다. */
+    @TransactionalEventListener(fallbackExecution = true)
+    public void on(HouseholdChanged e) {
+        List.copyOf(clients.getOrDefault(e.userId, new ConcurrentLinkedDeque<>())).forEach(c -> c.emitter.complete());
     }
     public record AlertData(String type, Long sessionId) {}
 

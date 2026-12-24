@@ -6,7 +6,7 @@ import com.danyeoolgae.repository.PetRepository;
 
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
-import com.danyeoolgae.repository.HouseholdMemberRepository;
+import com.danyeoolgae.service.CurrentHousehold;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,15 +43,15 @@ public class PetController {
     static final String NAME_MESSAGE = "이름은 한글, 영문, 숫자와 띄어쓰기만 쓸 수 있습니다.";
 
     private final PetRepository pets;
-    private final HouseholdMemberRepository members;
+    private final CurrentHousehold household;
     private final VideoStorage storage;
     private final Clock clock;
 
-    public PetController(PetRepository pets, HouseholdMemberRepository members, VideoStorage storage, Clock clock) {
+    public PetController(PetRepository pets, CurrentHousehold household, VideoStorage storage, Clock clock) {
         this.storage = storage;
         this.clock = clock;
         this.pets = pets;
-        this.members = members;
+        this.household = household;
     }
 
     public record CreatePetRequest(
@@ -106,7 +106,7 @@ public class PetController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<PetProfile> create(@AuthenticationPrincipal Long userId, @Valid @RequestBody CreatePetRequest r) {
-        Pet p = pets.save(new Pet(householdId(userId), r.name(), r.species(), r.breed(), r.birthDate(),
+        Pet p = pets.save(new Pet(household.idOf(userId), r.name(), r.species(), r.breed(), r.birthDate(),
             r.ageYears(), r.weightKg(), r.neutered(), r.sex()));
         return ApiResponse.ok(toProfile(p));
     }
@@ -115,7 +115,7 @@ public class PetController {
     @GetMapping
     public ApiResponse<List<PetProfile>> list(@AuthenticationPrincipal Long userId,
                                               @RequestParam(defaultValue = "false") boolean includeDeleted) {
-        Long hid = householdId(userId);
+        Long hid = household.idOf(userId);
         return ApiResponse.ok((includeDeleted ? pets.findByHouseholdIdOrderByIdAsc(hid) : pets.findByHouseholdIdAndDeletedAtIsNullOrderByIdAsc(hid))
             .stream().map(this::toProfile).toList());
     }
@@ -151,8 +151,7 @@ public class PetController {
     @DeleteMapping("/{id}")
     @Transactional
     public ApiResponse<Void> delete(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
-        boolean owner = members.findByUserId(userId).map(m -> "OWNER".equals(m.getRole())).orElse(false);
-        if (!owner) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "가구 소유자만 할 수 있습니다.");
+        household.requireOwner(userId);
         find(userId, id).delete(LocalDateTime.now(clock));
         return ApiResponse.ok(null);
     }
@@ -207,7 +206,7 @@ public class PetController {
     }
 
     private Pet find(Long userId, Long id) {
-        return pets.findByIdAndHouseholdIdAndDeletedAtIsNull(id, householdId(userId))
+        return pets.findByIdAndHouseholdIdAndDeletedAtIsNull(id, household.idOf(userId))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PET_NOT_FOUND", "반려동물을 찾을 수 없습니다."));
     }
 
@@ -217,11 +216,5 @@ public class PetController {
         String url = key != null && key.startsWith("pets/" + p.getId() + "/") ? storage.presignGet(key, PHOTO_TTL) : null;
         return new PetProfile(p.getId(), p.getName(), p.getSpecies(), p.getBreed(), p.getBirthDate(),
             p.getAgeYears(), p.getWeightKg(), p.getNeutered(), url, p.isDeleted(), p.getSex());
-    }
-
-    private Long householdId(Long userId) {
-        return members.findByUserId(userId)
-            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "가구를 찾을 수 없습니다."))
-            .getHouseholdId();
     }
 }

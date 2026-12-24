@@ -8,7 +8,6 @@ import com.danyeoolgae.repository.ShareReportRepository;
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
-import com.danyeoolgae.repository.HouseholdMemberRepository;
 import com.danyeoolgae.service.ProgressService;
 import com.danyeoolgae.entity.Pet;
 import com.danyeoolgae.repository.PetRepository;
@@ -55,20 +54,18 @@ public class ShareController {
     private final PetRepository pets;
     private final ProgressService progress;
     private final CurrentHousehold household;
-    private final HouseholdMemberRepository members;
     private final ObjectMapper om;
     private final String publicUrl;
     private final SecureRandom random = new SecureRandom();
 
     public ShareController(ShareReportRepository reports, ShareLinkRepository links, PetRepository pets,
-                           ProgressService progress, CurrentHousehold household, HouseholdMemberRepository members,
+                           ProgressService progress, CurrentHousehold household,
                            ObjectMapper om, @Value("${app.public-url}") String publicUrl) {
         this.reports = reports;
         this.links = links;
         this.pets = pets;
         this.progress = progress;
         this.household = household;
-        this.members = members;
         this.om = om;
         this.publicUrl = publicUrl.replaceAll("/+$", "");
     }
@@ -145,7 +142,7 @@ public class ShareController {
     @Transactional
     public ApiResponse<ShareLinkCreated> createLink(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                        @Valid @RequestBody CreateLink r) {
-        requireOwner(userId);
+        household.requireOwner(userId);
         ShareReport s = reportOf(id, household.idOf(userId));
         byte[] raw = new byte[32];
         random.nextBytes(raw);
@@ -166,7 +163,7 @@ public class ShareController {
     @DeleteMapping("/share-links/{linkId}")
     @Transactional
     public ApiResponse<Void> revoke(@AuthenticationPrincipal Long userId, @PathVariable Long linkId) {
-        requireOwner(userId);
+        household.requireOwner(userId);
         Long hid = household.idOf(userId);
         ShareLink l = links.findById(linkId).orElseThrow(() -> notFound());
         reportOf(l.getReportId(), hid); // 다른 가구의 링크는 존재하지 않는 것처럼 404
@@ -196,11 +193,6 @@ public class ShareController {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    private void requireOwner(Long userId) {
-        boolean owner = members.findByUserId(userId).map(m -> "OWNER".equals(m.getRole())).orElse(false);
-        if (!owner) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "가구 소유자만 할 수 있습니다.");
     }
 
     private void petOf(Long petId, Long hid) {

@@ -83,10 +83,11 @@ public class UserController {
         return ApiResponse.ok(toMe(u));
     }
 
-    /** M003 영상·캡처·사진은 바로, 계정 정보는 30일 뒤에 지운다. 파일을 못 지워도 탈퇴는 끝나며 정리 작업이 다시 지운다. */
+    /** M003 영상·캡처·사진은 바로, 계정 정보는 30일 뒤에 지운다. 함께하는 가족이 있으면 기록과 파일은 남는다. 파일을 못 지워도 탈퇴는 끝나며 정리 작업이 다시 지운다. */
     @DeleteMapping
     public ApiResponse<Void> withdraw(@AuthenticationPrincipal Long userId, @Valid @RequestBody Withdraw r) {
-        cleanup.deleteHouseholdFiles(auth.withdraw(userId, r.password()));
+        Long closed = auth.withdraw(userId, r.password());
+        if (closed != null) cleanup.deleteHouseholdFiles(closed);
         return ApiResponse.ok(null);
     }
 
