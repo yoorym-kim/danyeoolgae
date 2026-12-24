@@ -281,4 +281,65 @@ class SignInOptionsTest {
         assertEquals("KAKAO_CODE_INVALID", kakaoLogin("expired").code());
         assertEquals("KAKAO_UNAVAILABLE", kakaoLogin("down").code());
     }
+
+    private Reply changePassword(String token, String password, String code) throws Exception {
+        return call(put("/api/v1/users/me/password"), token, "{\"password\":\"" + password + "\",\"emailCode\":\"" + code + "\"}");
+    }
+
+    private Reply login(String email, String password) throws Exception {
+        return call(post("/api/v1/auth/login"), null, "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}");
+    }
+
+    @Test
+    void M001_passwordChangesWithAMailedCodeAndLogsOutOtherDevices() throws Exception {
+        String email = "pw1@example.com", codeUrl = "/api/v1/users/me/password/email-code";
+        askCode(email);
+        String signupCode = sentCode();
+        assertEquals(201, signup(email, signupCode).status);
+        JsonNode phone = login(email, "Passw0rd!").json.path("data"), laptop = login(email, "Passw0rd!").json.path("data");
+        String token = phone.path("accessToken").asText();
+        JsonNode me = call(get("/api/v1/users/me"), token, null).json.path("data");
+        assertEquals(email, me.path("email").asText());
+        assertEquals("EMAIL", me.path("loginType").asText());
+
+        assertEquals(401, call(post(codeUrl), null, null).status);
+        assertEquals("EMAIL_CODE_EXPIRED", changePassword(token, "Newpass1!", signupCode).code()); // 코드를 받은 적이 없다
+        assertEquals(200, call(post(codeUrl), token, null).status);
+        MimeMessage m = sentMail();
+        assertEquals(email, m.getAllRecipients()[0].toString());
+        String code = sentCode();
+        assertEquals("EMAIL_CODE_INVALID", call(post(codeUrl + "/verify"), token, "{\"code\":\"x\"}").code());
+        assertEquals(1800, call(post(codeUrl + "/verify"), token, "{\"code\":\"" + code + "\"}").json.at("/data/expiresIn").asLong());
+        assertEquals(400, changePassword(token, "short", code).status);
+        assertEquals(200, login(email, "Passw0rd!").status); // 아직 그대로다
+
+        JsonNode renewed = changePassword(token, "Newpass1!", code).json.path("data");
+        assertEquals("INVALID_CREDENTIALS", login(email, "Passw0rd!").code());
+        assertEquals(200, login(email, "Newpass1!").status);
+        assertEquals(401, call(post("/api/v1/auth/refresh"), null, "{\"refreshToken\":\"" + laptop.path("refreshToken").asText() + "\"}").status);
+        assertEquals(200, call(post("/api/v1/auth/refresh"), null, "{\"refreshToken\":\"" + renewed.path("refreshToken").asText() + "\"}").status);
+        assertEquals("EMAIL_CODE_EXPIRED", changePassword(token, "Another1!", code).code()); // 한 번만 쓴다
+    }
+
+    @Test
+    void M001_signupAndPasswordCodesAreNotInterchangeable() throws Exception {
+        askCode("pw2@example.com");
+        assertEquals(201, signup("pw2@example.com", sentCode()).status);
+        String token = login("pw2@example.com", "Passw0rd!").json.at("/data/accessToken").asText();
+        call(post("/api/v1/users/me/password/email-code"), token, null);
+        assertEquals("EMAIL_CODE_EXPIRED", verifyCode("pw2@example.com", sentCode()).code());
+    }
+
+    @Test
+    void M001_kakaoAccountHasNoPasswordToChange() throws Exception {
+        String token = joinKakao("u9301:kakao1@example.com");
+        JsonNode me = call(get("/api/v1/users/me"), token, null).json.path("data");
+        assertEquals("KAKAO", me.path("loginType").asText());
+        assertEquals("kakao1@example.com", me.path("email").asText());
+        clearInvocations(mail);
+        assertEquals("NO_PASSWORD", call(post("/api/v1/users/me/password/email-code"), token, null).code());
+        assertEquals("NO_PASSWORD", changePassword(token, "Newpass1!", "123456").code());
+        verifyNoInteractions(mail);
+        assertTrue(call(get("/api/v1/users/me"), joinKakao("u9302"), null).json.at("/data/email").isNull());
+    }
 }

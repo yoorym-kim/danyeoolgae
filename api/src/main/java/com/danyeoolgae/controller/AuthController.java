@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
+    static final String PASSWORD = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,}$";
+
     private final AuthService auth;
     private final EmailCodes emailCodes;
     private final KakaoLogin kakao;
@@ -31,7 +33,7 @@ public class AuthController {
 
     public record SignupRequest(
         @NotBlank @Email String email,
-        @NotBlank @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,}$") String password,
+        @NotBlank @Pattern(regexp = PASSWORD) String password,
         @Size(min = 2, max = 12) @Pattern(regexp = ".*\\S.*") String nickname, // 비우면 가입 뒤 PATCH /users/me로 받는다
         @Schema(nullable = true, description = "options의 emailVerification이 true일 때 메일로 받은 코드") String emailCode,
         @Schema(nullable = true, description = "이용약관에 동의했으면 true. 동의한 시각을 남긴다") @AssertTrue Boolean termsAgreed) {}
@@ -66,7 +68,7 @@ public class AuthController {
     /** 코드가 맞는지 먼저 확인한다. 가입할 때 같은 코드를 한 번 더 보낸다. */
     @PostMapping("/email-code/verify")
     public ApiResponse<EmailCodes.Verified> verifyEmailCode(@Valid @RequestBody VerifyEmailCodeRequest r) {
-        return ApiResponse.ok(emailCodes.verify(r.email(), r.code()));
+        return ApiResponse.ok(emailCodes.verify(EmailCodes.Purpose.SIGNUP, r.email(), r.code()));
     }
 
     @PostMapping("/kakao")
