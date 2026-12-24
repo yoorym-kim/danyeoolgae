@@ -27,14 +27,16 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
     @Query("select s.householdId, count(s) from Session s where s.analyzedAt >= :from and s.analyzedAt < :to group by s.householdId")
     java.util.List<Object[]> countAnalyzed(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
-    /** 업로드를 시작하지 않았거나 취소한 세션은 빼고 보여 준다. */
+    /** 업로드를 시작하지 않았거나 취소한 세션은 빼고 보여 준다. 길이로 거르면 분석이 끝나 길이를 아는 기록만 남는다. */
     @Query("select s from Session s where s.householdId = :hid"
         + " and not (s.status = com.danyeoolgae.entity.SessionStatus.PLANNED and s.uploadId is null)"
         + " and (:status is null or s.status = :status)"
         + " and (:petId is null or exists (select 1 from SessionPet sp where sp.sessionId = s.id and sp.petId = :petId))"
         + " and s.startedAt >= :from and s.startedAt < :to"
+        + " and (:anyLength = true or exists (select 1 from SessionMetrics m where m.sessionId = s.id and m.durationSec >= :minSec and m.durationSec < :maxSec))"
         + " order by s.startedAt desc, s.id desc")
     Page<Session> search(@Param("hid") Long hid, @Param("status") SessionStatus status,
                          @Param("petId") Long petId, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+                         @Param("anyLength") boolean anyLength, @Param("minSec") int minSec, @Param("maxSec") int maxSec,
                          Pageable pageable);
 }

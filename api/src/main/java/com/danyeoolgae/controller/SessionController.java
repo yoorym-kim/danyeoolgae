@@ -66,6 +66,8 @@ public class SessionController {
     private final OutboxRepository outbox;
     private final ApplicationEventPublisher events;
     private static final LocalDate EARLIEST = LocalDate.of(1970, 1, 1), LATEST = LocalDate.of(9998, 12, 31);
+    /** 거를 수 있는 가장 긴 외출. 하루보다 긴 영상은 올라오지 않는다. */
+    private static final int MAX_MINUTES = 24 * 60;
     static final int CLOCK_SKEW_MINUTES = 5; // 기기 시계 오차 허용
     static final String STARTED_AT = "세션 시작 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss, 소수 초가 붙을 수 있음)";
 
@@ -216,10 +218,17 @@ public class SessionController {
                                      @RequestParam(required = false) SessionStatus status,
                                      @Parameter(description = "외출 시작일. 이날부터") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                      @Parameter(description = "외출 시작일. 이날까지") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                     @Parameter(description = "외출 시간(분). 이만큼부터") @RequestParam(required = false) Integer minMinutes,
+                                     @Parameter(description = "외출 시간(분). 이만큼까지. 30이면 30분 59초도 들어간다") @RequestParam(required = false) Integer maxMinutes,
                                      @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "20") int size) {
+        int min = minMinutes == null ? 0 : minMinutes, max = maxMinutes == null ? MAX_MINUTES : maxMinutes;
+        if (min < 0 || max > MAX_MINUTES || min > max) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "외출 시간은 0분부터 " + MAX_MINUTES + "분 사이에서 시작이 끝보다 크지 않게 정해 주세요.");
+        }
         Page<Session> p = sessions.search(household.idOf(userId), status, petId, (from == null ? EARLIEST : from).atStartOfDay(),
-            (to == null ? LATEST : to).plusDays(1).atStartOfDay(), PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
+            (to == null ? LATEST : to).plusDays(1).atStartOfDay(), minMinutes == null && maxMinutes == null, min * 60, (max + 1) * 60,
+            PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
         List<Long> ids = p.getContent().stream().map(Session::getId).toList();
         Map<Long, List<Long>> petsBySession = sessionPets
             .findBySessionIdIn(ids).stream()
