@@ -1,4 +1,6 @@
-# 🐶 다녀올개!
+<p align="center"><img src="docs/images/logo.webp" alt="다녀올개!" width="420"></p>
+
+# 다녀올개!
 
 > 외출 중 녹화한 영상을 올리면 AI가 반려동물의 행동과 머문 위치를 분석해, 외출마다 **불안지수(0~100) 리포트**를 만들고 이전 외출과 비교해 주는 웹앱입니다. https://danyeoolgae-front.vercel.app
 
