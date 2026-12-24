@@ -14,6 +14,7 @@ public class User {
     private String nickname;
     private boolean notifyAnalysis = true;
     private boolean notifyDeviation = true;
+    private LocalDateTime termsAgreedAt;
     private LocalDateTime createdAt;
     private LocalDateTime deletedAt;
 
@@ -26,9 +27,9 @@ public class User {
         this.createdAt = LocalDateTime.now();
     }
 
-    /** 카카오로 가입한 사용자. 이메일과 비밀번호가 없다. */
-    public static User ofKakao(long kakaoId) {
-        User u = new User(null, null, null);
+    /** 카카오로 가입한 사용자. 비밀번호가 없고, 카카오가 이메일을 주지 않으면 이메일도 없다. */
+    public static User ofKakao(long kakaoId, String email) {
+        User u = new User(email, null, null);
         u.kakaoId = kakaoId;
         return u;
     }
@@ -36,8 +37,12 @@ public class User {
     public boolean isDeleted() { return deletedAt != null; }
     public void delete(LocalDateTime now) { this.deletedAt = now; }
     public Long getId() { return id; }
-    /** 카카오로 가입했으면 null. */
+    /** 카카오로 가입했는데 카카오가 이메일을 주지 않았으면 null. */
     public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+    public boolean isKakao() { return kakaoId != null; }
+    public void agreeTerms(LocalDateTime now) { this.termsAgreedAt = now; }
+    public LocalDateTime getTermsAgreedAt() { return termsAgreedAt; }
     /** 카카오로 가입했으면 null. */
     public String getPasswordHash() { return passwordHash; }
     /** 가입 직후에는 null. */
