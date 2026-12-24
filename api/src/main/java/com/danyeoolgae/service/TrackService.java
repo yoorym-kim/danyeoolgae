@@ -72,7 +72,7 @@ public class TrackService {
 
     /**
      * 세션 전체 지정을 한 번에 바꾼다. 빠졌거나 petId가 null인 트랙은 무시한다. 저장된 지정과 같으면 아무것도 하지 않는다.
-     * 한계: 이 세션 뒤의 세션에 이미 저장된 기준선·불안지수는 다시 계산하지 않는다.
+     * 이 아이들의 뒤 외출 점수도 다시 매긴다.
      * 보호자가 고친 구간은 그 시간에 그 아이가 무엇을 했는지라서, 트랙을 바꿔 지정해도 남겨 두고 새 지표에 덧씌운다.
      *
      * @param requested trackId → petId(null 가능)
@@ -104,10 +104,11 @@ public class TrackService {
         int durationSec = durationOf(result, payload);
         assignments.deleteBySessionId(s.getId());
         next.forEach((track, pet) -> assignments.save(new TrackAssignment(s.getId(), track, pet)));
-        metrics.deleteBySessionId(s.getId());
+        Set<Long> before = metricsService.clear(s);
         Map<Long, Set<Integer>> byPet = new TreeMap<>();
         next.forEach((track, pet) -> byPet.computeIfAbsent(pet, k -> new LinkedHashSet<>()).add(track));
         byPet.forEach((pet, tracks) -> metricsService.compute(s, pet, Tracks.merge(payload, tracks), durationSec));
+        metricsService.rescoreLater(s, before);
         return view(s, payload, next);
     }
 

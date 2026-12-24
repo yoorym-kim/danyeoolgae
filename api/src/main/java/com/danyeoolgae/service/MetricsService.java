@@ -23,12 +23,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MetricsService {
     /** 이 표준편차 이상 벗어나면 이탈 알림(제안값). */
     static final double DEVIATION_Z = 2.0;
+    private static final Logger log = LoggerFactory.getLogger(MetricsService.class);
 
     private final SessionMetricsRepository repo;
     private final SessionPetRepository sessionPets;
@@ -63,6 +70,34 @@ public class MetricsService {
     /** 한 아이의 결과(트랙 하나로 합친 것)에 보호자가 고친 구간을 덧씌워 지표를 저장한다. 이미 있으면 건너뛴다. */
     public void compute(Session session, Long petId, JsonNode result, int durationSec) {
         if (!repo.existsBySessionIdAndPetId(session.getId(), petId)) compute(session, petId, result, durationSec, true);
+    }
+
+    /** 이 외출의 지표를 지우고, 지표가 있던 아이들을 돌려준다. 새 지표를 저장한 뒤 {@link #rescoreLater}에 넘긴다. */
+    public Set<Long> clear(Session session) {
+        Set<Long> pets = new TreeSet<>();
+        repo.findBySessionId(session.getId()).forEach(m -> pets.add(m.getPetId()));
+        repo.deleteBySessionId(session.getId());
+        return pets;
+    }
+
+    /**
+     * 이 외출의 지표가 생기거나 바뀌거나 없어진 뒤에 부른다. 분석이 외출 순서대로 끝나지 않거나 앞 외출의 아이를 나중에 지정하면
+     * 뒤 외출은 그 기록을 빼고 점수를 매긴 상태이므로, 학습 중 여부와 점수를 다시 매긴다.
+     */
+    public void rescoreLater(Session session, Set<Long> before) {
+        Set<Long> pets = new TreeSet<>(before);
+        repo.findBySessionId(session.getId()).forEach(m -> pets.add(m.getPetId()));
+        pets.forEach(pet -> rescore(pet, session.getStartedAt(), true));
+    }
+
+    /** 앞선 기록 수와 '학습 중' 표시가 어긋난 아이의 점수를 처음부터 다시 매긴다. */
+    // 뒤 외출을 다시 매기지 않던 때의 기록을 서버가 뜰 때 고친다. 고칠 것이 없으면 아무것도 바꾸지 않는다.
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void repair() {
+        List<Long> pets = repo.petsWithWrongLearning(AnxietyScorer.MIN_BASELINE_SESSIONS);
+        pets.forEach(pet -> rescore(pet, LocalDateTime.of(1970, 1, 1, 0, 0), false));
+        if (!pets.isEmpty()) log.info("학습 중 표시가 어긋난 반려동물 {}마리의 점수를 다시 매김", pets.size());
     }
 
     /**

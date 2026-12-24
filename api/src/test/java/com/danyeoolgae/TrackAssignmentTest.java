@@ -27,6 +27,7 @@ class TrackAssignmentTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.danyeoolgae.service.MetricsService metrics;
 
     private record Reply(int status, JsonNode body) {
         JsonNode data() { return body.path("data"); }
@@ -52,9 +53,11 @@ class TrackAssignmentTest {
         return new Home(t, scene, a, b);
     }
 
-    private long upload(Home h, String petIds) throws Exception {
+    private long upload(Home h, String petIds) throws Exception { return upload(h, petIds, 4); }
+
+    private long upload(Home h, String petIds, int day) throws Exception {
         long sid = send(h.token, post("/api/v1/sessions"), "{\"sceneId\":" + h.scene + ",\"petIds\":[" + petIds
-            + "],\"mode\":\"UPLOAD\",\"startedAt\":\"2026-03-04T10:00:00\"}").data().path("sessionId").asLong();
+            + "],\"mode\":\"UPLOAD\",\"startedAt\":\"2026-03-0" + day + "T10:00:00\"}").data().path("sessionId").asLong();
         String base = "/api/v1/sessions/" + sid + "/upload";
         String uploadId = send(h.token, post(base), "{\"contentType\":\"video/mp4\",\"sizeBytes\":1000}").data().path("uploadId").asText();
         send(h.token, post(base + "/complete"), "{\"parts\":[{\"partNumber\":1,\"etag\":\"" + FakeVideoStorage.etagOf(uploadId, 1) + "\"}]}");
@@ -79,8 +82,10 @@ class TrackAssignmentTest {
     }
 
     /** 트랙 1·3은 같은 아이(추적 ID가 바뀜), 트랙 2는 다른 아이. */
-    private long twoDogSession(Home h) throws Exception {
-        long sid = upload(h, h.a + "," + h.b);
+    private long twoDogSession(Home h) throws Exception { return twoDogSession(h, 4); }
+
+    private long twoDogSession(Home h, int day) throws Exception {
+        long sid = upload(h, h.a + "," + h.b, day);
         String key = "sessions/" + sid + "/";
         result(sid,
             "{\"trackId\":1,\"distance\":5,\"turns\":5,\"thumbnailKey\":\"" + key + "t1.jpg\"},"
@@ -392,5 +397,47 @@ class TrackAssignmentTest {
         java.util.Set<String> actual = new java.util.HashSet<>();
         schemas.at("/" + name + "/properties").fieldNames().forEachRemaining(actual::add);
         assertEquals(java.util.Set.of(fields.split(",")), actual, name);
+    }
+
+    private boolean learning(Home h, long sid, long pet) throws Exception {
+        return report(h, sid, "?petId=" + pet).data().path("learning").asBoolean();
+    }
+
+    private void solo(Home h, long sid) throws Exception {
+        result(sid, "{\"trackId\":1,\"distance\":5,\"turns\":5}", state(1, "LYING", 0, 1800, "러그"), place(1, "러그", 1800));
+    }
+
+    @Test
+    void P005_assigningEarlierOutingsLateEndsLearningOfTheFourth() throws Exception {
+        Home h = home("ta-learn1@example.com");
+        long[] sid = new long[5];
+        for (int day = 1; day <= 4; day++) sid[day] = twoDogSession(h, day);
+        for (int day = 4; day >= 1; day--) assertEquals(200, assign(h.token, sid[day], 1, h.a, 2, h.b).status); // 최신 기록부터 지정한다
+        for (long pet : new long[] {h.a, h.b}) {
+            for (int day = 1; day <= 3; day++) assertTrue(learning(h, sid[day], pet), "기록 " + day);
+            assertEquals(false, learning(h, sid[4], pet));
+        }
+        // 앞 기록에서 콩이를 빼면 콩이의 네 번째 기록은 다시 학습 중이다
+        assertEquals(200, assign(h.token, sid[2], 1, h.a, 2, null).status);
+        assertEquals(false, learning(h, sid[4], h.a));
+        assertTrue(learning(h, sid[4], h.b));
+    }
+
+    @Test
+    void P005_soloAndSharedOutingsCountTogetherInAnyFinishOrder() throws Exception {
+        Home h = home("ta-learn2@example.com");
+        long first = upload(h, "" + h.a, 1), third = upload(h, "" + h.a, 3), last = upload(h, "" + h.a, 4);
+        solo(h, last);
+        solo(h, third);
+        long second = twoDogSession(h, 2);
+        assign(h.token, second, 1, h.a, 2, h.b);
+        assertTrue(learning(h, last, h.a));
+        solo(h, first);
+        assertEquals(false, learning(h, last, h.a));
+
+        // 예전 코드가 남긴 어긋난 표시는 서버가 뜰 때 고친다
+        jdbc.update("update session_metrics set learning = true where session_id = ?", last);
+        metrics.repair();
+        assertEquals(false, learning(h, last, h.a));
     }
 }
