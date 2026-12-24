@@ -35,7 +35,7 @@ public class Pet {
         this.breed = breed;
         this.birthDate = birthDate;
         this.ageYears = ageYears;
-        this.weightKg = weightKg;
+        this.weightKg = scaled(weightKg);
         this.neutered = neutered;
         this.createdAt = LocalDateTime.now();
     }
@@ -45,10 +45,12 @@ public class Pet {
         this.name = name;
         this.breed = breed;
         this.birthDate = birthDate;
-        // 컬럼(NUMERIC(4,1))과 같은 자리수로 맞춰, 수정 응답과 이후 조회가 같게 한다
-        this.weightKg = weightKg == null ? null : weightKg.setScale(1, RoundingMode.HALF_UP);
+        this.weightKg = scaled(weightKg);
         this.neutered = neutered;
     }
+
+    /** 컬럼(NUMERIC(5,2))과 같은 자리수로 맞춰, 저장한 응답과 이후 조회가 같게 한다. */
+    private static BigDecimal scaled(BigDecimal kg) { return kg == null ? null : kg.setScale(2, RoundingMode.HALF_UP); }
 
     public Long getId() { return id; }
     public Long getHouseholdId() { return householdId; }

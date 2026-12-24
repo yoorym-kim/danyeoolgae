@@ -43,7 +43,7 @@ public class UserController {
 
     public record Me(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long userId,
                      @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "아직 정하지 않았으면 null") String nickname,
-                     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "반려견을 한 번이라도 등록했고 닉네임도 정했다") boolean onboarded,
+                     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "반려동물을 한 번이라도 등록했고 닉네임도 정했다") boolean onboarded,
                      @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "카카오로 가입했으면 false") boolean hasPassword) {}
     public record UpdateMe(@NotBlank String nickname) {}
     public record Withdraw(@Schema(nullable = true, description = "hasPassword가 false면 비운다") String password) {}

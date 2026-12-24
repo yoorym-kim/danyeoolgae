@@ -21,6 +21,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -69,27 +70,35 @@ public class AuthService {
 
     public record Signed(long userId, String email, String nickname, long householdId) {}
     public record Tokens(String accessToken, String refreshToken, long expiresIn) {}
+    /** 처음 온 카카오 계정이면 tokens가 null이고, signupToken을 약관 동의와 함께 다시 보내야 가입된다. */
+    public record KakaoResult(Tokens tokens, String signupToken) {}
 
-    /** 가입할 수 있는 이메일이면 확인 코드를 보낸다. */
-    public void sendEmailCode(String email) {
-        checkAvailable(email);
-        emailCodes.send(email);
+    /** 가입할 수 있는 이메일이면 인증코드를 보낸다. */
+    public EmailCodes.Sent sendEmailCode(String email) {
+        checkAvailable(email = normalize(email));
+        return emailCodes.send(email);
     }
 
+    private static String normalize(String email) { return email.strip().toLowerCase(Locale.ROOT); }
+
     private void checkAvailable(String email) {
-        if (users.findByEmail(email).filter(User::isDeleted).isPresent()) {
+        User u = users.findByEmail(email).orElse(null);
+        if (u == null) return;
+        if (u.isDeleted()) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_WITHDRAWN", "탈퇴한 이메일입니다. 탈퇴하고 " + DataCleanup.ACCOUNT_DAYS + "일이 지나면 다시 가입할 수 있습니다.");
         }
-        if (users.existsByEmail(email)) {
-            throw new ApiException(HttpStatus.CONFLICT, "EMAIL_DUPLICATED", "이미 가입된 이메일입니다.");
-        }
+        throw new ApiException(HttpStatus.CONFLICT, "EMAIL_DUPLICATED", u.isKakao()
+            ? "이미 카카오로 가입한 이메일입니다. 카카오 로그인으로 들어와 주세요."
+            : "이미 가입된 이메일입니다. 이메일과 비밀번호로 로그인해 주세요.");
     }
 
     @Transactional
-    public Signed signup(String email, String password, String nickname, String emailCode) {
-        checkAvailable(email);
-        emailCodes.verify(email, emailCode);
-        User u = users.save(new User(email, encoder.encode(password), nickname));
+    public Signed signup(String email, String password, String nickname, String emailCode, boolean termsAgreed) {
+        checkAvailable(email = normalize(email));
+        emailCodes.use(email, emailCode);
+        User u = new User(email, encoder.encode(password), nickname);
+        if (termsAgreed) u.agreeTerms(koreaNow());
+        users.save(u);
         return new Signed(u.getId(), u.getEmail(), u.getNickname(), openHousehold(u));
     }
 
@@ -99,26 +108,54 @@ public class AuthService {
         return h.getId();
     }
 
-    /** 처음이면 가입까지 한다. 카카오 이메일이 같아도 기존 이메일 계정과 합치지 않는다(주인이 같은지 확인할 수 없다). */
+    /** 처음 온 계정은 저장하지 않고 약관 동의부터 받는다. */
     @Transactional
-    public Tokens kakaoLogin(long kakaoId) {
+    public KakaoResult kakaoLogin(long kakaoId, String kakaoEmail) {
+        String email = kakaoEmail == null ? null : normalize(kakaoEmail);
         User u = users.findByKakaoId(kakaoId).orElse(null);
         if (u == null) {
-            u = users.save(User.ofKakao(kakaoId));
-            openHousehold(u);
-        } else if (u.isDeleted()) {
+            checkKakaoEmail(email);
+            return new KakaoResult(null, jwt.createKakaoSignupToken(kakaoId, email));
+        }
+        if (u.isDeleted()) {
             throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_WITHDRAWN", "탈퇴한 계정입니다. 탈퇴하고 " + DataCleanup.ACCOUNT_DAYS + "일이 지나면 다시 가입할 수 있습니다.");
         }
+        // 이메일을 받기 전에 가입한 계정을 채운다. 같은 이메일을 이미 다른 계정이 쓰면 그대로 둔다
+        if (u.getEmail() == null && email != null && users.findByEmail(email).isEmpty()) u.setEmail(email);
+        return new KakaoResult(issue(u.getId()), null);
+    }
+
+    /** M002 이용약관에 동의한 카카오 계정을 만든다. 두 번 눌러 이미 만들어졌으면 그대로 로그인한다. */
+    @Transactional
+    public Tokens kakaoSignup(String signupToken) {
+        JwtProvider.KakaoSignup k = jwt.parseKakaoSignupToken(signupToken);
+        if (k == null) throw new ApiException(HttpStatus.BAD_REQUEST, "KAKAO_SIGNUP_EXPIRED", "가입 시간이 지났습니다. 카카오 로그인을 다시 해 주세요.");
+        KakaoResult existing = kakaoLogin(k.kakaoId(), k.email());
+        if (existing.tokens() != null) return existing.tokens();
+        User u = User.ofKakao(k.kakaoId(), k.email());
+        u.agreeTerms(koreaNow());
+        users.save(u);
+        openHousehold(u);
         return issue(u.getId());
+    }
+
+    /** 이메일로 가입한 계정과 합치지 않고 알린다. 한 이메일에 계정이 둘 생기면 기록이 나뉘어 보인다. */
+    private void checkKakaoEmail(String email) {
+        User u = email == null ? null : users.findByEmail(email).orElse(null);
+        if (u == null) return;
+        if (u.isDeleted()) checkAvailable(email);
+        throw new ApiException(HttpStatus.CONFLICT, "EMAIL_DUPLICATED", u.isKakao()
+            ? "다른 카카오 계정으로 가입한 이메일입니다. 그 계정으로 로그인해 주세요."
+            : "이미 이메일로 가입한 계정이 있습니다. 이메일과 비밀번호로 로그인해 주세요.");
     }
 
     @Transactional
     public Tokens login(String email, String password) {
-        attempts.begin(email);
+        attempts.begin(email = normalize(email));
         User u = users.findByEmail(email).filter(x -> !x.isDeleted()).orElse(null);
-        // 없는 이메일도 비밀번호를 확인해, 응답 시간으로 가입 여부를 알 수 없게 한다
-        boolean matches = encoder.matches(password, u == null ? unknownUserHash : u.getPasswordHash());
-        if (u == null || !matches) {
+        // 없는 이메일과 카카오 계정도 비밀번호를 확인해, 응답 시간으로 가입 여부를 알 수 없게 한다
+        String hash = u == null || u.getPasswordHash() == null ? unknownUserHash : u.getPasswordHash();
+        if (!encoder.matches(password, hash) || hash.equals(unknownUserHash)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다.");
         }
         attempts.succeeded(email);
@@ -164,7 +201,7 @@ public class AuthService {
             }
             attempts.succeeded(u.getEmail());
         }
-        LocalDateTime now = LocalDateTime.now(clock.withZone(TimeConfig.KOREA));
+        LocalDateTime now = koreaNow();
         Long householdId = members.findByUserId(userId).orElseThrow().getHouseholdId();
         u.delete(now);
         households.findById(householdId).orElseThrow().delete(now);
@@ -172,6 +209,8 @@ public class AuthService {
         links.revokeAll(householdId, LocalDateTime.now(ZoneOffset.UTC));
         return householdId;
     }
+
+    private LocalDateTime koreaNow() { return LocalDateTime.now(clock.withZone(TimeConfig.KOREA)); }
 
     private Tokens issue(long userId) {
         byte[] raw = new byte[32];
