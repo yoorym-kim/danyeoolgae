@@ -9,6 +9,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -47,6 +48,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()  // 이미 인증하고 연 이벤트 연결이 끝날 때 다시 검사하지 않는다
                 .requestMatchers("/api/v1/auth/**", "/api/v1/internal/**", "/api/v1/share/**", "/api/v1/local-storage/**", "/api/v1/health", "/actuator/health", "/api/v1/docs/**", "/api/v1/docs", "/swagger-ui/**", "/api/v1/swagger-ui.html").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/invites/*").permitAll()  // 로그인하기 전에 누가 초대했는지 보여 준다
                 .anyRequest().authenticated())
             .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {
                 res.setStatus(401);

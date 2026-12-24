@@ -3,10 +3,6 @@ package com.danyeoolgae.service;
 import com.danyeoolgae.global.jwt.JwtProvider;
 
 import com.danyeoolgae.global.exception.ApiException;
-import com.danyeoolgae.entity.Household;
-import com.danyeoolgae.entity.HouseholdMember;
-import com.danyeoolgae.repository.HouseholdMemberRepository;
-import com.danyeoolgae.repository.HouseholdRepository;
 import com.danyeoolgae.entity.RefreshToken;
 import com.danyeoolgae.repository.RefreshTokenRepository;
 import com.danyeoolgae.repository.ShareLinkRepository;
@@ -37,8 +33,7 @@ public class AuthService {
     static final long REUSE_GRACE_SECONDS = 10;
 
     private final UserRepository users;
-    private final HouseholdRepository households;
-    private final HouseholdMemberRepository members;
+    private final HouseholdService households;
     private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder encoder;
     private final JwtProvider jwt;
@@ -50,13 +45,12 @@ public class AuthService {
     private final String unknownUserHash;
     private final SecureRandom random = new SecureRandom();
 
-    public AuthService(UserRepository users, HouseholdRepository households, HouseholdMemberRepository members,
+    public AuthService(UserRepository users, HouseholdService households,
                        RefreshTokenRepository refreshTokens, PasswordEncoder encoder, JwtProvider jwt, ShareLinkRepository links, Clock clock,
                        LoginAttempts attempts, EmailCodes emailCodes,
                        @Value("${app.jwt.refresh-ttl-seconds}") long refreshTtlSeconds) {
         this.users = users;
         this.households = households;
-        this.members = members;
         this.refreshTokens = refreshTokens;
         this.encoder = encoder;
         this.jwt = jwt;
@@ -99,13 +93,7 @@ public class AuthService {
         User u = new User(email, encoder.encode(password), nickname);
         if (termsAgreed) u.agreeTerms(koreaNow());
         users.save(u);
-        return new Signed(u.getId(), u.getEmail(), u.getNickname(), openHousehold(u));
-    }
-
-    private Long openHousehold(User u) {
-        Household h = households.save(new Household(u.getNickname() == null ? "우리집" : u.getNickname() + "네"));
-        members.save(new HouseholdMember(h.getId(), u.getId(), "OWNER"));
-        return h.getId();
+        return new Signed(u.getId(), u.getEmail(), u.getNickname(), households.open(u));
     }
 
     /** 처음 온 계정은 저장하지 않고 약관 동의부터 받는다. */
@@ -135,7 +123,7 @@ public class AuthService {
         User u = User.ofKakao(k.kakaoId(), k.email());
         u.agreeTerms(koreaNow());
         users.save(u);
-        openHousehold(u);
+        households.open(u);
         return issue(u.getId());
     }
 
@@ -189,7 +177,7 @@ public class AuthService {
         refreshTokens.delete(t);
     }
 
-    /** M003 계정과 가구를 바로 닫고 공유 링크를 폐기한다. 파일은 커밋된 뒤에 지운다({@link DataCleanup}). 가구 구성원은 아직 한 명뿐이다. */
+    /** M003 계정을 바로 닫는다. 혼자 쓰던 가구면 가구도 닫고 공유 링크를 폐기한 뒤 번호를 돌려주고, 파일은 커밋된 뒤에 지운다({@link DataCleanup}). 가족이 남아 있으면 기록은 그대로 두고 null을 돌려준다. */
     @Transactional
     public Long withdraw(Long userId, String password) {
         User u = users.findById(userId).orElseThrow();
@@ -202,12 +190,11 @@ public class AuthService {
             attempts.succeeded(u.getEmail());
         }
         LocalDateTime now = koreaNow();
-        Long householdId = members.findByUserId(userId).orElseThrow().getHouseholdId();
+        Long closed = households.withdraw(userId, now);
         u.delete(now);
-        households.findById(householdId).orElseThrow().delete(now);
         refreshTokens.deleteByUserId(userId);
-        links.revokeAll(householdId, LocalDateTime.now(ZoneOffset.UTC));
-        return householdId;
+        if (closed != null) links.revokeAll(closed, LocalDateTime.now(ZoneOffset.UTC));
+        return closed;
     }
 
     private LocalDateTime koreaNow() { return LocalDateTime.now(clock.withZone(TimeConfig.KOREA)); }

@@ -5,6 +5,7 @@ import com.danyeoolgae.infra.storage.VideoStorage;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,7 @@ public class DataCleanup {
         "delete from zones where scene_id in (select id from scenes where household_id = ?)",
         "delete from scenes where household_id = ?",
         "delete from pets where household_id = ?",
+        "delete from household_invites where household_id = ?",
         "delete from household_members where household_id = ?",
         "delete from households where id = ?");
 
@@ -71,6 +73,11 @@ public class DataCleanup {
         jdbc.queryForList("select id from households where deleted_at is not null", Long.class).forEach(this::deleteHouseholdFiles);
         jdbc.queryForList("select id from households where deleted_at <= ?", Long.class, Timestamp.valueOf(now.minusDays(ACCOUNT_DAYS)))
             .forEach(this::purge);
+        // 가족이 남아 있어 가구는 두고 계정만 탈퇴한 사람. 알림과 토큰은 탈퇴할 때 지웠다
+        attempt("탈퇴한 계정", () -> jdbc.update("delete from users where deleted_at <= ? and id not in (select user_id from household_members)",
+            Timestamp.valueOf(now.minusDays(ACCOUNT_DAYS))));
+        // 만료됐다고 알릴 수 있게 하루 더 둔다
+        attempt("만료된 초대", () -> jdbc.update("delete from household_invites where expires_at < ?", Timestamp.valueOf(LocalDateTime.now(ZoneOffset.UTC).minusDays(1))));
         // 바꾼 토큰은 다시 쓰이는지 보려고 만료될 때까지 남겨 둔다
         attempt("만료된 토큰", () -> jdbc.update("delete from refresh_tokens where expires_at < ?", Timestamp.valueOf(LocalDateTime.now())));
     }

@@ -30,4 +30,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     boolean existsBySessionIdAndPetIdAndType(Long sessionId, Long petId, String type);
 
     boolean existsByHouseholdIdAndPetIdAndTypeAndCreatedAtAfter(Long householdId, Long petId, String type, LocalDateTime after);
+
+    @Modifying
+    @Query("delete from Notification n where n.userId = :userId")
+    void deleteByUserId(@Param("userId") Long userId);
 }
