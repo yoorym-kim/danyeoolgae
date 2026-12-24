@@ -41,4 +41,8 @@ dependencies {
     testImplementation 'org.springframework.security:spring-security-test'
 }
 
-tasks.named('test') { useJUnitPlatform() }
+tasks.named('test') {
+    useJUnitPlatform()
+    // 뒤에서 도는 전송이 테스트가 직접 부른 전송과 겹치면 같은 메시지를 두 번 보낸다. 테스트는 직접 부른 것만 쓴다
+    systemProperty 'app.queue.publish-interval-ms', '3600000'
+}

@@ -43,13 +43,18 @@ public class EvidenceService {
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) TimelineKind kind,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int startSec,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int endSec) {}
+    public record UnseenSpan(
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int startSec,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int endSec,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "마지막으로 보인 구역. 구역 밖이었으면 null") String lastZone) {}
     public record SessionEvidence(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "외출 영상 주소(1시간 유효). 보관 기간이 지나 지웠으면 null") String videoUrl,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "영상과 캡처를 지우는(또는 지운) 시각. 한국 시각") LocalDateTime videoExpiresAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "보관 기간이 지나 영상과 캡처를 지웠다") boolean videoDeleted,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<EvidenceMoment> moments,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "이 외출의 분석에 쓴 구역. 따로 남기지 않은 예전 기록은 비어 있다") List<EvidenceZone> zones,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "시간 순서로 본 상태. 화면에 보이지 않은 시간은 들어 있지 않다") List<TimelineSpan> timeline) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "시간 순서로 본 상태. 화면에 보이지 않은 시간은 들어 있지 않다") List<TimelineSpan> timeline,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "보이다가 안 보인 구간과 마지막으로 보인 곳. 그곳에 있었다는 추정이며 지표와 등급에는 쓰지 않는다") List<UnseenSpan> unseen) {}
 
     private final AnalysisResultRepository results;
     private final TrackAssignmentRepository assignments;
@@ -95,7 +100,8 @@ public class EvidenceService {
             e.startSec(), e.endSec(), e.zone(), deleted ? null : storage.presignSessionFile(s.getId(), e.snapshotKey(), VIDEO_TTL))).toList();
         return new SessionEvidence(deleted || s.getObjectKey() == null ? null : storage.presignGet(s.getObjectKey(), VIDEO_TTL),
             cleanup.videoExpiresAt(s.getCreatedAt()), deleted, moments, zones.of(s.getZonesJson()).stream().map(z -> new EvidenceZone(z.name(), z.polygon())).toList(),
-            Evidence.timeline(payload).stream().map(t -> new TimelineSpan(TimelineKind.valueOf(t.kind()), t.startSec(), t.endSec())).toList());
+            Evidence.timeline(payload).stream().map(t -> new TimelineSpan(TimelineKind.valueOf(t.kind()), t.startSec(), t.endSec())).toList(),
+            Evidence.unseen(payload, m.getDurationSec()).stream().map(u -> new UnseenSpan(u.startSec(), u.endSec(), u.zone())).toList());
     }
 
     private JsonNode read(AnalysisResult r) {

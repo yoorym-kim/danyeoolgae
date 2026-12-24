@@ -169,6 +169,7 @@ class CorrectionFlowTest {
         JsonNode other = call(get(url(sid, "/report?petId=" + dubu)), null).data();
         call(put(url(sid, "/corrections?petId=" + bori)), REST_ALL);
         assertEquals("[{\"kind\":\"REST\",\"startSec\":0,\"endSec\":900}]", call(get(url(sid, "/evidence?petId=" + bori)), null).data().path("timeline").toString());
+        assertEquals("[{\"startSec\":900,\"endSec\":1800,\"lastZone\":\"현관\"}]", call(get(url(sid, "/evidence?petId=" + bori)), null).data().path("unseen").toString());
         assertEquals(other, call(get(url(sid, "/report?petId=" + dubu)), null).data()); // 다른 아이의 기록은 그대로다
         // 지정을 풀었다가 다시 해도 고친 구간이 남는다
         call(put(url(sid, "/tracks/pets")), "{\"assignments\":[{\"trackId\":2,\"petId\":" + dubu + "}]}");
