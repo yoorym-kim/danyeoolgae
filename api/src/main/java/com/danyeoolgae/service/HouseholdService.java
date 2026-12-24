@@ -41,11 +41,13 @@ public class HouseholdService {
     private final SceneRepository scenes;
     private final NotificationRepository notifications;
     private final ApplicationEventPublisher events;
+    private final PushService pushes;
     private final SecureRandom random = new SecureRandom();
 
     public HouseholdService(HouseholdRepository households, HouseholdMemberRepository members, HouseholdInviteRepository invites,
                             UserRepository users, PetRepository pets, SceneRepository scenes, NotificationRepository notifications,
-                            ApplicationEventPublisher events) {
+                            ApplicationEventPublisher events, PushService pushes) {
+        this.pushes = pushes;
         this.households = households;
         this.members = members;
         this.invites = invites;
@@ -141,6 +143,7 @@ public class HouseholdService {
         List<HouseholdMember> all = lock(userId, householdId);
         HouseholdMember me = in(all, userId);
         changed(userId);
+        pushes.forget(userId);
         if (all.size() == 1) {
             invites.deleteByHouseholdId(householdId);
             households.findById(householdId).orElseThrow().delete(now);
@@ -154,6 +157,7 @@ public class HouseholdService {
 
     /** 볼 수 없게 된 기록의 알림과, 그 사람이 만들었을 수 있는 초대 링크를 지운다. */
     private void forget(HouseholdMember m) {
+        pushes.cancel(m.getUserId());
         notifications.deleteByUserId(m.getUserId());
         invites.deleteByHouseholdId(m.getHouseholdId());
     }

@@ -16,5 +16,7 @@ app:
     type: local
   queue:
     type: fake
+  push:
+    allow-localhost: true
   worker:
     token: local-worker-token

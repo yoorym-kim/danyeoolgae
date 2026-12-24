@@ -12,6 +12,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/users/me")
 public class UserController {
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+
     private final UserRepository users;
     private final PetRepository pets;
     private final CurrentHousehold household;
@@ -50,20 +54,55 @@ public class UserController {
 
     /** 꺼도 이미 받은 알림은 남고, 분석 결과와 리포트는 그대로 볼 수 있다. */
     public record NotificationSettings(@NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "분석 완료·실패") Boolean analysis,
-                                       @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "평소와 다른 기록") Boolean deviation) {}
+                                       @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "평소와 다른 기록") Boolean deviation,
+                                       @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "매일 20시의 하루 요약") boolean digest,
+                                       @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "푸시를 보내지 않는 시간의 시작 HH:mm(한국 시각). 정하지 않았으면 null") String quietStart,
+                                       @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "끝 HH:mm. 시작보다 이르면 다음 날이다") String quietEnd) {
+        static NotificationSettings of(User u) {
+            return new NotificationSettings(u.isNotifyAnalysis(), u.isNotifyDeviation(), u.isNotifyDigest(), text(u.getQuietStart()), text(u.getQuietEnd()));
+        }
+        private static String text(LocalTime t) { return t == null ? null : HH_MM.format(t); }
+    }
+
+    /** 새 값을 빼고 보내는 옛 화면이 설정을 지우지 않도록, 빠진 필드와 null을 구분한다. */
+    public static class UpdateNotificationSettings {
+        @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "분석 완료·실패") public Boolean analysis;
+        @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "평소와 다른 기록") public Boolean deviation;
+        @Schema(description = "매일 20시의 하루 요약. 빼면 지금 값을 유지한다") public Boolean digest;
+        @Schema(nullable = true, description = "HH:mm(한국 시각). quietEnd와 함께 정하거나 함께 null로 끈다. 빼면 지금 값을 유지한다") private String quietStart;
+        @Schema(nullable = true, description = "HH:mm. quietStart보다 이르면 다음 날이다. 빼면 지금 값을 유지한다") private String quietEnd;
+        private boolean hasStart, hasEnd;
+
+        public String getQuietStart() { return quietStart; }
+        public String getQuietEnd() { return quietEnd; }
+        public void setQuietStart(String v) { quietStart = v; hasStart = true; }
+        public void setQuietEnd(String v) { quietEnd = v; hasEnd = true; }
+    }
 
     /** N005 받을 알림 종류. */
     @GetMapping("/notification-settings")
     public ApiResponse<NotificationSettings> notificationSettings(@AuthenticationPrincipal Long userId) {
         User u = find(userId);
-        return ApiResponse.ok(new NotificationSettings(u.isNotifyAnalysis(), u.isNotifyDeviation()));
+        return ApiResponse.ok(NotificationSettings.of(u));
     }
 
     @PutMapping("/notification-settings")
     @Transactional
-    public ApiResponse<NotificationSettings> updateNotificationSettings(@AuthenticationPrincipal Long userId, @Valid @RequestBody NotificationSettings r) {
-        find(userId).setNotifications(r.analysis(), r.deviation());
-        return ApiResponse.ok(r);
+    public ApiResponse<NotificationSettings> updateNotificationSettings(@AuthenticationPrincipal Long userId, @Valid @RequestBody UpdateNotificationSettings r) {
+        User u = find(userId);
+        LocalTime start = r.hasStart ? time(r.quietStart) : u.getQuietStart(), end = r.hasEnd ? time(r.quietEnd) : u.getQuietEnd();
+        if ((start == null) != (end == null) || (start != null && start.equals(end))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "조용한 시간은 시작과 끝을 서로 다르게 함께 정해 주세요.");
+        }
+        u.setNotifications(r.analysis, r.deviation, r.digest == null ? u.isNotifyDigest() : r.digest);
+        u.setQuiet(start, end);
+        return ApiResponse.ok(NotificationSettings.of(u));
+    }
+
+    private static LocalTime time(String hhmm) {
+        if (hhmm == null) return null;
+        if (!hhmm.matches("([01]\\d|2[0-3]):[0-5]\\d")) throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "시각은 HH:mm으로 적어 주세요.");
+        return LocalTime.parse(hhmm);
     }
 
     @GetMapping

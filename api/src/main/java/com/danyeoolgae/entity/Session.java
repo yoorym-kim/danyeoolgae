@@ -26,6 +26,8 @@ public class Session {
     private String modelVersion;
     private LocalDateTime filesDeletedAt;
     private String zonesJson;
+    /** 분석이 끝난 시각(한국 시각). */
+    private LocalDateTime analyzedAt;
 
     protected Session() {}
 
@@ -69,7 +71,11 @@ public class Session {
     public String getZonesJson() { return zonesJson; }
     public void setZonesJson(String zonesJson) { this.zonesJson = zonesJson; }
     public void setProgress(double progress) { this.progress = progress; }
-    public void finishAnalysis(String modelVersion) { this.modelVersion = modelVersion; this.progress = 1.0; }
+    public void finishAnalysis(String modelVersion, LocalDateTime now) {
+        this.modelVersion = modelVersion;
+        this.progress = 1.0;
+        this.analyzedAt = now;
+    }
     public Double getProgress() { return progress; }
     public String getModelVersion() { return modelVersion; }
 
