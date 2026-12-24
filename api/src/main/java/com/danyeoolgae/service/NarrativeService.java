@@ -111,7 +111,7 @@ public class NarrativeService {
         lines.add("안정까지 걸린 시간: " + (m.getCalmAfterSec() == null ? "안정된 구간 없음" : m.getCalmAfterSec() == 0 ? "처음부터 안정" : time(m.getCalmAfterSec())));
         lines.add("불안 신호가 처음 보인 시점: " + (m.getAnxietyOnsetSec() == null ? "신호 없음" : m.getAnxietyOnsetSec() == 0 ? "영상 시작부터" : "영상 시작 후 " + time(m.getAnxietyOnsetSec())));
         lines.add("서성임: " + (m.getPacingScore() > 0 ? "있음" : "없음"));
-        f.zoneStay().forEach((zone, sec) -> lines.add(symbols.get(zone) + "에 머문 시간: " + time(sec)));
+        f.zoneStay().forEach((zone, sec) -> { if (sec > 0) lines.add(symbols.get(zone) + "에 머문 시간: " + time(sec)); });
         if (f.previousIndex() != null) {
             lines.add("이전 외출의 불안지수: " + f.previousIndex() + "점");
             int delta = f.indexDelta();
