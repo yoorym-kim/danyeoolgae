@@ -87,5 +87,6 @@
   ```bash
   docker exec danyeoolgae-postgres-1 pg_dump -U danyeoolgae danyeoolgae > backup.sql
   ```
+- **문제가 생기면 메일 받기**: CloudFormation에서 `infra/deploy/monitoring.yml`로 스택을 하나 더 만든다. `InstanceId`와 `QueueName`은 기본 스택의 Outputs에서, `DeadLetterQueueName`은 SQS 콘솔에서 찾아 넣고, 받은 메일의 Confirm subscription을 누른다. 조건은 [부하 시험과 운영 알림](load-test.md)에 있다.
 - 쓰지 않을 때는 스택을 삭제한다. 영상이 든 S3 버킷은 남으므로 따로 비우고 지운다.
 - 원본 영상과 캡처는 올린 지 30일이 지나면 API 서버가 지운다. 기간은 서버 `.env`의 `VIDEO_RETENTION_DAYS`로 바꾼다.
