@@ -27,6 +27,11 @@ public class OutboxEvent {
         return new OutboxEvent("ANALYSIS_REQUESTED", "{\"sessionId\":" + s.getId() + ",\"objectKey\":\"" + s.getObjectKey() + "\"}");
     }
 
+    /** 구역 제안 요청. 이 메시지를 모르는 예전 워커가 꺼지지 않고 넘어가도록, 없는 세션 번호도 함께 보낸다. */
+    public static OutboxEvent zonesRequested(ZoneSuggestion s) {
+        return new OutboxEvent("ZONES_REQUESTED", "{\"zoneSuggestionId\":" + s.getId() + ",\"sessionId\":0,\"objectKey\":\"\"}");
+    }
+
     public String getType() { return type; }
     public String getPayload() { return payload; }
     public Long getId() { return id; }
