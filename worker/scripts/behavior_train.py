@@ -5,12 +5,16 @@
 입력은 behavior_prep.py가 만든 띠 이미지(1792x224)와 index.csv다.
 
   학습: python behavior_train.py train <띠 폴더> <결과 폴더> [--species CAT] [--seed N] [--resume <체크포인트>]
-        [--augment camera] [--label-smoothing 0.1]
-  평가: python behavior_train.py eval <띠 폴더> <체크포인트> --split val|test --out <결과.json> [--view small|dark|covered]
+        [--augment camera [--augment-parts shift,light]] [--label-smoothing 0.1] [--ema 0.999] [--exclude-folders HEADING,FEETUP] [--separate TAILING]
+  평가: python behavior_train.py eval <띠 폴더> <체크포인트> --split val|test --out <결과.json> [--view small|dark|covered] [--probs <확률.npz>]
         종은 체크포인트에 적힌 값을 쓴다(적혀 있지 않으면 DOG).
 
 - 좌우 반전은 구간의 8장에 똑같이 적용한다. 건수 차이는 클래스 가중치로 보정한다. 시드는 고정한다.
 - --augment camera는 고정 카메라 화면을 흉내 낸 변형을 더하고, --view는 val에 같은 종류의 변형을 줘 점수가 얼마나 떨어지는지 본다(behavior_augment.py).
+- --ema는 학습 중 가중치의 지수이동평균을 따로 모아 best_ema.pt로 남긴다. 학습 자체는 바꾸지 않으므로 한 번 학습해 둘을 비교할 수 있다.
+- --exclude-folders는 자세를 알 수 없는 폴더를 학습에서만 뺀다. val은 그대로 둔다.
+- --separate는 "기타"에 묶인 폴더 하나를 따로 분류로 배운다(예: 고양이의 TAILING, 꼬리를 흔드는 동작). 시험용이고 서비스 분류는 바꾸지 않는다.
+- --probs는 구간마다의 확률을 저장한다. behavior_compare.py가 다시 추론하지 않고 모델을 비교한다.
 - 모델 선택과 조기 종료는 val 구간 macro F1로만 한다. test는 eval로 마지막에 한 번만 쓴다.
 """
 import argparse
@@ -27,8 +31,8 @@ import torch.nn as nn
 import torchvision
 from PIL import Image
 
-from behavior_augment import VIEWS, camera
-from behavior_classes import ORDER, add_species
+from behavior_augment import PARTS, VIEWS, camera
+from behavior_classes import FOLDERS, ORDER, add_species
 
 CLASSES = ORDER["DOG"]
 FRAMES, SIZE = 8, 224
@@ -45,9 +49,19 @@ def seed_all(seed):
     torch.cuda.manual_seed_all(seed)
 
 
+def with_separate(species, folder):
+    """종의 분류 뒤에 따로 배울 폴더 이름을 붙인다."""
+    if folder and FOLDERS[species].get(folder) != "기타":
+        raise SystemExit(f"{species}의 기타 폴더가 아닙니다: {folder}")
+    return ORDER[species] + ([folder] if folder else [])
+
+
 def read_index(strip_dir, split, limit=None, classes=CLASSES):
     with open(os.path.join(strip_dir, "index.csv"), encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["split"] == split]
+    for r in rows:
+        if r["folder"] in classes:  # --separate로 따로 뺀 폴더
+            r["class"] = r["folder"]
     unknown = {r["class"] for r in rows} - set(classes)
     if unknown:
         raise SystemExit(f"목록에 이 종의 분류가 아닌 것이 있습니다: {sorted(unknown)}. --species를 확인하세요.")
@@ -59,8 +73,9 @@ def read_index(strip_dir, split, limit=None, classes=CLASSES):
 
 
 class Strips(torch.utils.data.Dataset):
-    def __init__(self, strip_dir, rows, flip=False, classes=CLASSES, augment=None, view=None):
+    def __init__(self, strip_dir, rows, flip=False, classes=CLASSES, augment=None, view=None, parts=PARTS):
         self.dir, self.rows, self.flip, self.classes, self.augment, self.view = strip_dir, rows, flip, classes, augment, view
+        self.parts = parts
 
     def __len__(self):
         return len(self.rows)
@@ -73,7 +88,7 @@ class Strips(torch.utils.data.Dataset):
             x = x.flip(-1)  # 8장 모두 같은 방향으로 뒤집는다
         x = x.float() / 255
         if self.augment == "camera":
-            x = camera(x)
+            x = camera(x, parts=self.parts)
         if self.view:
             x = VIEWS[self.view](x, random.Random(row["path"]))
         x = (x - MEAN) / STD
@@ -93,6 +108,24 @@ class Model(nn.Module):
         b, t = x.shape[:2]
         f = self.backbone(x.flatten(0, 1)).view(b, t, -1).transpose(1, 2)  # (B, 512, 8)
         return self.head(self.temporal(f).mean(-1))
+
+
+class Ema:
+    """가중치와 배치 정규화 통계의 지수이동평균. 처음에는 짧게 평균해 초기값이 오래 남지 않게 한다."""
+
+    def __init__(self, model, decay):
+        self.decay, self.step = decay, 0
+        self.state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+
+    @torch.no_grad()
+    def update(self, model):
+        self.step += 1
+        d = min(self.decay, (1 + self.step) / (10 + self.step))
+        for k, v in model.state_dict().items():
+            if v.dtype.is_floating_point:
+                self.state[k].lerp_(v, 1 - d)
+            else:
+                self.state[k].copy_(v)
 
 
 def class_weights(rows, classes=CLASSES):
@@ -193,10 +226,17 @@ def train(args):
         torch.cuda.set_per_process_memory_fraction(min(1.0, args.max_gpu_gb * 1e9 / total))
     torch.backends.cudnn.benchmark = True
     os.makedirs(args.out, exist_ok=True)
-    classes = ORDER[args.species]
+    classes = with_separate(args.species, args.separate)
     tr_rows = read_index(args.strips, "train", args.limit, classes)
     va_rows = read_index(args.strips, "val", args.limit, classes)
-    tr_dl = loader(Strips(args.strips, tr_rows, flip=True, classes=classes, augment=args.augment), args.batch, True, args.workers)
+    excluded = {f for f in args.exclude_folders.split(",") if f}
+    if excluded - {r["folder"] for r in tr_rows}:
+        raise SystemExit(f"학습 목록에 없는 폴더입니다: {sorted(excluded - {r['folder'] for r in tr_rows})}")
+    tr_rows = [r for r in tr_rows if r["folder"] not in excluded]
+    parts = tuple(args.augment_parts.split(","))
+    if set(parts) - set(PARTS):
+        raise SystemExit(f"없는 증강입니다: {sorted(set(parts) - set(PARTS))}")
+    tr_dl = loader(Strips(args.strips, tr_rows, flip=True, classes=classes, augment=args.augment, parts=parts), args.batch, True, args.workers)
     va_dl = loader(Strips(args.strips, va_rows, classes=classes), args.batch, False, args.workers)
     model = Model(not args.no_pretrained, classes).to(device)
     opt = torch.optim.AdamW([{"params": model.backbone.parameters(), "lr": args.lr},
@@ -205,6 +245,7 @@ def train(args):
     weights = class_weights(tr_rows, classes)
     loss_fn = nn.CrossEntropyLoss(weight=weights.to(device), label_smoothing=args.label_smoothing)
     majority = classes.index(Counter(r["class"] for r in tr_rows).most_common(1)[0][0])
+    ema = Ema(model, args.ema) if args.ema else None
     state = {"epoch": 0, "best_f1": -1.0, "best_epoch": 0, "bad_epochs": 0, "history": []}
     if args.resume:
         ck = torch.load(args.resume, map_location=device, weights_only=False)
@@ -214,6 +255,10 @@ def train(args):
             raise SystemExit("체크포인트의 시드와 --seed가 다릅니다.")
         if (ck["config"].get("augment"), ck["config"].get("label_smoothing", 0.0)) != (args.augment, args.label_smoothing):
             raise SystemExit("체크포인트의 증강·라벨 완화 설정이 다릅니다.")
+        if any(ck["config"].get(k, d) != getattr(args, k) for k, d in (("augment_parts", ",".join(PARTS)), ("exclude_folders", ""), ("ema", 0.0), ("separate", None))):
+            raise SystemExit("체크포인트의 증강 종류·뺀 폴더·따로 뺀 폴더·가중치 평균 설정이 다릅니다.")
+        if ema:
+            ema.state, ema.step = ck["ema"]["state"], ck["ema"]["step"]
         model.load_state_dict(ck["model"])
         opt.load_state_dict(ck["opt"])
         state = ck["state"]
@@ -238,6 +283,8 @@ def train(args):
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
+            if ema:
+                ema.update(model)
             losses.append(loss.item())
             if step % args.log_every == 0:
                 print(f"에폭 {epoch} 단계 {step}/{len(tr_dl)} 손실 {np.mean(losses[-args.log_every:]):.4f}"
@@ -255,11 +302,29 @@ def train(args):
                   "total_sec": round(time.time() - start), "val_window_macro_f1": f1,
                   "val_clip_macro_f1": result["clip"]["macro_f1"],
                   "max_gpu_mem_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if device.type == "cuda" else 0}
+        if ema:
+            kept = {k: v.clone() for k, v in model.state_dict().items()}
+            model.load_state_dict(ema.state)
+            ema_probs, _ = predict(model, va_dl, device)
+            ema_result = evaluate(ema_probs, labels, va_rows, majority, classes)
+            record["val_window_macro_f1_ema"] = ema_f1 = ema_result["window"]["macro_f1"]
+            if ema_f1 > state.get("best_ema_f1", -1.0):
+                state["best_ema_f1"], state["best_ema_epoch"] = ema_f1, epoch
+                torch.save({"model": ema.state, "state": state | {"best_epoch": epoch}, "config": config, "val": ema_result},
+                           os.path.join(args.out, "best_ema.pt"))
+            model.load_state_dict(kept)
         state["history"].append(record)
         print(json.dumps(record, ensure_ascii=False), flush=True)
         ck = {"model": model.state_dict(), "opt": opt.state_dict(), "state": state, "config": config,
               "rng": {"py": random.getstate(), "np": np.random.get_state(), "torch": torch.get_rng_state()}}
-        torch.save(ck, os.path.join(args.out, f"epoch_{epoch:02d}.pt"))
+        if ema:
+            ck["ema"] = {"state": ema.state, "step": ema.step}
+        path = os.path.join(args.out, f"epoch_{epoch:02d}.pt")
+        torch.save(ck, path + ".tmp")
+        os.replace(path + ".tmp", path)  # 저장하다 꺼져도 앞 에폭 파일로 이어서 할 수 있다
+        old = os.path.join(args.out, f"epoch_{epoch - 1:02d}.pt")
+        if args.keep_last and os.path.exists(old):
+            os.remove(old)
         if improved:
             torch.save({"model": model.state_dict(), "state": state, "config": config, "val": result},
                        os.path.join(args.out, "best.pt"))
@@ -275,7 +340,7 @@ def run_eval(args):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ck = torch.load(args.checkpoint, map_location=device, weights_only=False)
     species = ck["config"].get("species", "DOG")
-    classes = ORDER[species]
+    classes = with_separate(species, ck["config"].get("separate"))
     model = Model(False, classes).to(device)
     model.load_state_dict(ck["model"])
     rows = read_index(args.strips, args.split, args.limit, classes)
@@ -287,6 +352,10 @@ def run_eval(args):
         idx = [i for i, r in enumerate(rows) if r.get("in_train_profile") == "N"]
         if idx:
             result["unseen_profile"] = evaluate(probs[idx], labels[idx], [rows[i] for i in idx], majority, classes)
+    if args.probs:
+        np.savez_compressed(args.probs, probs=probs.numpy(), labels=labels.numpy(), classes=np.array(classes),
+                            **{k: np.array([r[k] for r in rows]) for k in ("path", "folder", "clip")},
+                            start=np.array([int(r["window_start_ms"]) for r in rows]))
     result |= {"species": species, "split": args.split, "view": args.view, "checkpoint_epoch": ck["state"]["best_epoch"]}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=1)
@@ -311,6 +380,11 @@ def main(argv=None):
     t.add_argument("--seed", type=int, default=SEED, help="가중치 초기값·섞는 순서·반전의 시드(--limit의 표본은 그대로)")
     t.add_argument("--augment", choices=["camera"], help="고정 카메라 화면을 흉내 낸 증강(기본은 좌우 반전만)")
     t.add_argument("--label-smoothing", type=float, default=0.0, help="틀린 라벨을 덜 믿게 하는 정도(기본 0)")
+    t.add_argument("--augment-parts", default=",".join(PARTS), help="--augment camera에서 켤 변형(쉼표로 구분)")
+    t.add_argument("--ema", type=float, default=0.0, help="가중치 이동평균의 감쇠율(예: 0.999). 0이면 쓰지 않는다")
+    t.add_argument("--exclude-folders", default="", help="학습에서만 뺄 폴더(쉼표로 구분)")
+    t.add_argument("--separate", help="기타에서 따로 떼어 배울 폴더 하나(예: TAILING)")
+    t.add_argument("--keep-last", action="store_true", help="이어 학습할 마지막 에폭 파일만 남긴다")
     t.add_argument("--max-gpu-gb", type=float, default=20.0)
     t.add_argument("--log-every", type=int, default=100)
     t.add_argument("--no-pretrained", action="store_true", help="사전학습 가중치 없이(테스트용)")
@@ -322,6 +396,7 @@ def main(argv=None):
     e.add_argument("--split", choices=["val", "test"], required=True)
     e.add_argument("--out", required=True)
     e.add_argument("--view", choices=sorted(VIEWS), help="같은 구간에 변형을 줘서 평가(작게, 어둡게, 가림)")
+    e.add_argument("--probs", help="구간마다의 확률을 저장할 npz")
     e.add_argument("--batch", type=int, default=64)
     e.add_argument("--workers", type=int, default=8)
     e.add_argument("--limit", type=int)
