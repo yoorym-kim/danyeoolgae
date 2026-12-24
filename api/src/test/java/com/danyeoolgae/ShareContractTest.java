@@ -89,7 +89,7 @@ class ShareContractTest {
         assertEquals(expected("{\"items\":[{\"reportId\":" + report + "," + PERIOD + ",\"sessionCount\":1}],\"page\":1,\"totalElements\":2}"),
             send(get("/api/v1/pets/" + pet + "/reports?page=1&size=1"), null));
         assertEquals(expected("{\"reportId\":" + report + ",\"petId\":" + pet + "," + PERIOD + ",\"sessionCount\":1,\"trend\":" + TREND
-            + ",\"clips\":[],\"disclaimer\":\"" + DISCLAIMER + "\"}"),
+            + ",\"clips\":[],\"disclaimer\":\"" + DISCLAIMER + "\",\"summary\":null,\"summaryAvailable\":true}"),
             send(get("/api/v1/reports/" + report), null));
 
         JsonNode link = send(post("/api/v1/reports/" + report + "/share-links"), "{\"expiresInDays\":7,\"scope\":\"SUMMARY\"}");
@@ -113,7 +113,7 @@ class ShareContractTest {
         String owner = token;
         token = null;
         assertEquals(expected("{\"pet\":{\"name\":\"보리\",\"species\":\"DOG\"},\"period\":{\"from\":\"2026-03-01\",\"to\":\"2026-03-09\"},"
-            + "\"trend\":" + TREND + ",\"clips\":[],\"disclaimer\":\"" + DISCLAIMER + "\",\"outing\":null}"), send(get("/api/v1/share/" + share), null));
+            + "\"trend\":" + TREND + ",\"clips\":[],\"disclaimer\":\"" + DISCLAIMER + "\",\"outing\":null,\"summary\":null}"), send(get("/api/v1/share/" + share), null));
         token = owner;
         send(delete("/api/v1/share-links/" + linkId), null);
         links = send(get("/api/v1/reports/" + report + "/share-links"), null);
@@ -137,10 +137,10 @@ class ShareContractTest {
         assertFields(schemas, "ReportCreated", "reportId,status,sessionCount");
         assertFields(schemas, "ReportList", "items,page,totalElements");
         assertFields(schemas, "ReportListItem", "reportId,fromDate,toDate,sessionCount");
-        assertFields(schemas, "TrendReport", "reportId,petId,fromDate,toDate,sessionCount,trend,clips,disclaimer");
+        assertFields(schemas, "TrendReport", "reportId,petId,fromDate,toDate,sessionCount,trend,clips,disclaimer,summary,summaryAvailable");
         assertFields(schemas, "ShareLinkCreated", "linkId,url,expiresAt");
         assertFields(schemas, "ShareLinkItem", "linkId,scope,expiresAt,revokedAt,accessCount,lastAccessedAt");
-        assertFields(schemas, "SharedView", "pet,period,trend,clips,disclaimer,outing");
+        assertFields(schemas, "SharedView", "pet,period,trend,clips,disclaimer,outing,summary");
         assertFields(schemas, "SharedPet", "name,species");
         assertFields(schemas, "Period", "from,to");
         for (String view : new String[] {"TrendReport", "SharedView"}) {

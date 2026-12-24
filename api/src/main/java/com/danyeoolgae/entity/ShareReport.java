@@ -17,6 +17,7 @@ public class ShareReport {
     private Integer sessionCount;
     @Column(columnDefinition = "TEXT")
     private String trendJson;
+    private String summary;
     private LocalDateTime createdAt;
 
     protected ShareReport() {}
@@ -37,5 +38,6 @@ public class ShareReport {
     public LocalDate getFromDate() { return fromDate; }
     public LocalDate getToDate() { return toDate; }
     public Integer getSessionCount() { return sessionCount; }
+    public String getSummary() { return summary; }
     public String getTrendJson() { return trendJson; }
 }

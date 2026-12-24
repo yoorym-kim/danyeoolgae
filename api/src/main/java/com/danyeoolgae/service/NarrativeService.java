@@ -6,6 +6,8 @@ import com.danyeoolgae.infra.ai.AiException;
 import com.danyeoolgae.infra.ai.ReportWriter;
 import com.danyeoolgae.repository.SessionMetricsRepository;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BinaryOperator;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -31,6 +35,8 @@ public class NarrativeService {
     static final int MAX_LENGTH = 500;
     static final String PET = "{아이}";
     private static final Pattern NUMBER = Pattern.compile("\\d+(?:\\.\\d+)?");
+    /** 기간 요약에는 주차, 횟수, 점수가 섞여 있어 숫자만 보면 "4주차"의 4가 "4회"를 통과시킨다. 단위까지 같아야 한다. */
+    private static final Pattern COUNTED = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(주차|주|회|점|시간|분|초)");
     private static final Pattern SYMBOL = Pattern.compile("\\{[^{}]*}");
     private static final Pattern FORBIDDEN = Pattern.compile("진단|치료|처방|투약|복용|약물|약을|질병|질환|증후군|분리\\s*불안|우울증");
     private static final Logger log = LoggerFactory.getLogger(NarrativeService.class);
@@ -62,27 +68,85 @@ public class NarrativeService {
         names.put(PET, facts.petName());
         for (String zone : facts.zoneStay().keySet()) names.put("{구역" + names.size() + "}", zone);
         String input = describe(m, facts, names);
+        String text = generate(householdId, input, names, writer::write, (reply, given) -> null, "세션 " + m.getSessionId());
+        metrics.saveNarrative(m.getId(), text);
+        return text;
+    }
+
+    public boolean enabled() { return writer.enabled(); }
+
+    /** E001 기간 리포트를 전문가가 빨리 읽도록 요약한다. 저장은 부른 쪽이 한다. */
+    public String summarize(Long reportId, Long householdId, String petName, List<ProgressService.ProgressPoint> trend) {
+        if (!writer.enabled()) throw new ApiException(HttpStatus.CONFLICT, "NARRATIVE_UNAVAILABLE", "지금은 요약을 만들 수 없습니다.");
+        return generate(householdId, describePeriod(trend), Map.of(PET, petName), writer::writePeriod, NarrativeService::miscounted, "기간 리포트 " + reportId);
+    }
+
+    /** 문장을 받아 검사하고 이름을 되돌린다. 쓸 수 없으면 한 번 더 받아 본다. */
+    private String generate(Long householdId, String input, Map<String, String> names, UnaryOperator<String> write,
+                            BinaryOperator<String> check, String what) {
         for (int attempt = 1; attempt <= 2; attempt++) {
             if (!limit.take(householdId)) {
                 throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "NARRATIVE_LIMIT", "오늘 만들 수 있는 설명을 모두 썼습니다. 내일 다시 시도해 주세요.");
             }
             String text;
             try {
-                text = writer.write(input);
+                text = write.apply(input);
             } catch (AiException e) {
-                log.warn("세션 {} 설명을 만들지 못함: {}", m.getSessionId(), e.getMessage());
+                log.warn("{} 설명을 만들지 못함: {}", what, e.getMessage());
                 break;
             }
             String problem = problem(text, input, names.keySet());
-            if (problem == null) {
-                String restored = restore(text, names);
-                metrics.saveNarrative(m.getId(), restored);
-                return restored;
-            }
-            log.warn("세션 {} 설명을 버림({}번째): {}", m.getSessionId(), attempt, problem);
+            if (problem == null) problem = check.apply(text, input);
+            if (problem == null) return restore(text, names);
+            log.warn("{} 설명을 버림({}번째): {}", what, attempt, problem);
         }
         throw new ApiException(HttpStatus.BAD_GATEWAY, "NARRATIVE_FAILED", "설명을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     }
+
+    /** 입력에 없는 "숫자+단위"가 있으면 이유를 돌려준다. */
+    static String miscounted(String text, String input) {
+        Set<String> given = new HashSet<>();
+        Matcher known = COUNTED.matcher(input);
+        while (known.find()) given.add(known.group(1) + known.group(2));
+        Matcher used = COUNTED.matcher(text);
+        while (used.find()) if (!given.contains(used.group(1) + used.group(2))) return "입력에 없는 값";
+        return null;
+    }
+
+    /** 기록이 있는 주만 적고, 첫 주와 마지막 주의 차이는 여기서 계산해 넘긴다. 날짜는 보내지 않는다. */
+    static String describePeriod(List<ProgressService.ProgressPoint> trend) {
+        ProgressService.ProgressPoint first = trend.get(0), last = trend.get(trend.size() - 1);
+        int sessions = trend.stream().mapToInt(ProgressService.ProgressPoint::sessions).sum();
+        long stable = trend.stream().mapToLong(p -> Math.round(p.stableRatio() * p.sessions())).sum();
+        List<String> lines = new ArrayList<>();
+        lines.add("이름: " + PET);
+        lines.add("기간: " + week(first, last) + "주");
+        lines.add("기록: 모두 " + sessions + "회" + (sessions <= SuggestionService.LEARNING ? " (기록이 적음)" : ""));
+        lines.add("안정으로 본 기록: " + sessions + "회 가운데 " + stable + "회");
+        for (ProgressService.ProgressPoint p : trend) {
+            lines.add(week(first, p) + "주차: 기록 " + p.sessions() + "회, 평균 불안지수 " + p.avgAnxietyIndex() + "점, 불안 신호가 처음 보인 시점 "
+                + (p.avgAnxietyOnsetSec() == null ? "없음(신호가 보이지 않음)" : "평균 " + time(p.avgAnxietyOnsetSec())));
+        }
+        if (trend.size() > 1) {
+            int delta = last.avgAnxietyIndex() - first.avgAnxietyIndex();
+            lines.add("첫 주와 마지막 주의 평균 불안지수: " + first.avgAnxietyIndex() + "점에서 " + last.avgAnxietyIndex() + "점, "
+                + (delta == 0 ? "같음" : Math.abs(delta) + "점 " + (delta > 0 ? "높아짐" : "낮아짐")));
+            if (first.avgAnxietyOnsetSec() != null && last.avgAnxietyOnsetSec() != null) {
+                int later = last.avgAnxietyOnsetSec() - first.avgAnxietyOnsetSec();
+                lines.add("첫 주와 마지막 주의 불안 신호 시점: " + (later == 0 ? "같음" : time(Math.abs(later)) + (later > 0 ? " 늦어짐" : " 빨라짐")));
+            }
+        } else {
+            lines.add("첫 주와 마지막 주의 비교: 기록이 한 주에만 있어 비교할 수 없음");
+        }
+        return String.join("\n", lines);
+    }
+
+    /** 첫 기록이 있는 주를 1로 센 주 번호. */
+    private static long week(ProgressService.ProgressPoint first, ProgressService.ProgressPoint p) {
+        return ChronoUnit.DAYS.between(day(first), day(p)) / 7 + 1;
+    }
+
+    private static LocalDate day(ProgressService.ProgressPoint p) { return p.weekStart() != null ? p.weekStart() : p.date(); }
 
     static String describe(SessionMetrics m, Facts f, Map<String, String> names) {
         Map<String, String> symbols = new HashMap<>();

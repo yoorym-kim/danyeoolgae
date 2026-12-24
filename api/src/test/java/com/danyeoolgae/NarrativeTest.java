@@ -129,4 +129,51 @@ class NarrativeTest {
         signUp();
         assertEquals(200, call(post(analyzed("2026-03-03T10:00:00", true)), null).status);
     }
+
+    private long report(String from, String to) throws Exception {
+        return call(post("/api/v1/pets/" + pet + "/reports"), "{\"fromDate\":\"" + from + "\",\"toDate\":\"" + to + "\"}").json.at("/data/reportId").asLong();
+    }
+
+    @Test
+    void E001_periodSummaryIsSavedAndShownThroughTheLink() throws Exception {
+        for (String day : new String[] {"03", "04", "05", "17"}) analyzed("2026-03-" + day + "T10:00:00", true);
+        String url = "/api/v1/reports/" + report("2026-03-01", "2026-03-20");
+        assertTrue(call(get(url), null).json.at("/data/summary").isNull());
+
+        writer.replies.add("{아이}는 4주 동안 기록됐습니다."); // 4회는 있지만 4주는 없다
+        writer.replies.add("{아이}는 3주 동안 4회 기록됐습니다.");
+        String text = call(post(url + "/summary"), null).json.at("/data/summary").asText();
+        assertEquals("콩은 3주 동안 4회 기록됐습니다.", text);
+        String sent = writer.received.get(0);
+        for (String secret : new String[] {"콩", "비밀방", "준호", "example.com", "2026", "03-"}) assertFalse(sent.contains(secret), secret);
+        for (String fact : new String[] {"기간: 3주", "기록: 모두 4회\n", "4회 가운데", "1주차: 기록 3회", "3주차: 기록 1회", "첫 주와 마지막 주의 평균 불안지수"}) {
+            assertTrue(sent.contains(fact), sent);
+        }
+        assertEquals(text, call(post(url + "/summary"), null).json.at("/data/summary").asText()); // 다시 만들지 않는다
+        assertEquals(2, writer.received.size());
+
+        String link = call(post(url + "/share-links"), "{\"expiresInDays\":7,\"scope\":\"SUMMARY\"}").json.at("/data/url").asText();
+        String shared = "/api/v1/share/" + link.substring(link.lastIndexOf('/') + 1), owner = token;
+        token = null;
+        assertEquals(text, call(get(shared), null).json.at("/data/summary").asText());
+        token = owner;
+        assertEquals(200, call(delete(url + "/summary"), null).status);
+        token = null;
+        assertTrue(call(get(shared), null).json.at("/data/summary").isNull());
+
+        signUp();
+        assertEquals(404, call(post(url + "/summary"), null).status);
+        assertEquals(404, call(delete(url + "/summary"), null).status);
+        assertEquals(2, writer.received.size());
+    }
+
+    @Test
+    void E001_oneWeekReportSaysItCannotCompare() throws Exception {
+        analyzed("2026-03-03T10:00:00", true);
+        String url = "/api/v1/reports/" + report("2026-03-01", "2026-03-09") + "/summary";
+        writer.replies.add("진단이 필요합니다.");
+        writer.replies.add("치료가 필요합니다.");
+        assertEquals(502, call(post(url), null).status);
+        assertTrue(writer.received.get(0).contains("(기록이 적음)") && writer.received.get(0).contains("비교할 수 없음"), writer.received.get(0));
+    }
 }
