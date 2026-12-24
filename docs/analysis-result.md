@@ -23,7 +23,7 @@
 | `tracks[].turns` | 방향 전환 횟수 |
 | `tracks[].thumbnailKey` | 선택. 트랙 썸네일의 S3 키. 그 세션의 접두사 `sessions/{id}/` 아래만 쓰며, 밖이거나 `..`이 있으면 무시한다 |
 | `events[]` | `type`은 `STATE`(행동 구간) 또는 `ABNORMAL`(이상행동 신호) |
-| `events[].label` | `STATE`일 때 `LYING` `SITTING` `STANDING` `STILL` `WALKING` `PACING`. `STILL`은 자세를 모르고 움직임만 적은 상태 |
+| `events[].label` | `STATE`일 때 `LYING` `SITTING` `STANDING` `STILL` `WALKING` `PACING`. `STILL`은 자세를 모르고 움직임만 적은 상태. 고양이는 `GROOMING`도 있다 |
 | `events[].zone` | 그 구간의 구역 이름(장면에 지정한 구역). 없으면 생략 |
 | `events[].snapshotKey` | 선택. 그 구간을 보여 주는 캡처의 S3 키. 접두사 규칙은 `thumbnailKey`와 같다. 리포트의 근거 장면(`GET /sessions/{id}/evidence`)에 쓰고, 없으면 화면이 영상의 그 시각을 보여 준다 |
 | `placeStats[]` | 개체별 구역 체류 시간(초) |
@@ -45,6 +45,7 @@
   - 그 구간과 절반 넘게 겹친 `ABNORMAL`은 없앤다. 문 앞에서 그냥 움직였다고 한 시간은 문 앞에서 기다린 것으로 보지 않는다.
   - 워커가 이동량을 영상 전체의 합으로만 보내므로, 움직인 시간에 고르게 나뉜 것으로 보고 고친 만큼 뺀다. 새로 서성임이라고 한 시간은 1분에 이동 1, 방향 전환 2를 더한다.
   - 이 아이의 뒤 외출 점수도 다시 매기고, 점수가 바뀐 기록과 바로 뒤 기록의 쉬운 설명은 지운다. 이탈 알림은 새로 보내지 않는다.
+- 고양이는 숨는 곳(이름에 "숨"이 있는 구역) 밖에서 `LYING`·`SITTING`·`GROOMING`이 5분 이상 이어져야 안정으로 보고, 불안 신호 시작 시각은 정하지 않는다. 점수는 `HabitScorer`가 따로 계산한다(`cat-signals.md`). 화면에 절반도 보이지 않았거나 길이가 비슷한 앞선 외출이 3회가 안 되면 `UNKNOWN`이다.
 - `events`가 비어 있으면 점수를 만들지 않고 등급 `UNKNOWN`으로 저장한다.
 - 같은 `idempotencyKey`로 다시 보내면 서버가 무시한다.
 - 다시 분석(S007)을 요청한 세션은 같은 키라도 새 결과로 바꾼다. 지표, 아이 지정, 쉬운 설명을 새로 만들고, 다시 분석하다 세 번 실패하면 이전 결과를 그대로 둔다. 이 아이들의 뒤 외출 점수도 다시 매긴다.
