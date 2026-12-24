@@ -25,6 +25,8 @@ public class DataCleanup {
     public static final int ACCOUNT_DAYS = 30;
     /** 올리지 않은 세션을 남겨 두는 기간. 버킷 수명주기 규칙(aws.yml)이 올리다 만 파트를 3일 뒤에 지우므로, 그보다 길게 둔다. */
     static final int UNSTARTED_DAYS = 4;
+    /** 구역 제안을 남겨 두는 시간. 화면에서 답을 기다리는 동안만 있으면 된다. */
+    static final int SUGGESTION_HOURS = 1;
     private static final Logger log = LoggerFactory.getLogger(DataCleanup.class);
 
     /** 가구에 속한 행. 외래 키가 가리키는 쪽을 나중에 지운다. */
@@ -72,6 +74,7 @@ public class DataCleanup {
         jdbc.queryForList("select id from sessions where files_deleted_at is null and object_key is not null and status <> 'PLANNED' and created_at <= ?",
             Long.class, Timestamp.valueOf(now.minusDays(videoDays))).forEach(id -> deleteSessionFiles(id, now));
         deleteUnstarted(now);
+        deleteSuggestions("created_at <= ?", Timestamp.valueOf(now.minusHours(SUGGESTION_HOURS)));
         jdbc.queryForList("select id from households where deleted_at is not null", Long.class).forEach(this::deleteHouseholdFiles);
         jdbc.queryForList("select id from households where deleted_at <= ?", Long.class, Timestamp.valueOf(now.minusDays(ACCOUNT_DAYS)))
             .forEach(this::purge);
@@ -97,6 +100,16 @@ public class DataCleanup {
         }));
     }
 
+    /** 구역 제안과 거기에만 쓴 화면. 장면에 저장한 화면은 두고 행만 지운다. */
+    private void deleteSuggestions(String where, Object arg) {
+        jdbc.query("select id, scene_id, image_key from zone_suggestions where " + where,
+            (rs, i) -> new Object[] {rs.getLong("id"), rs.getLong("scene_id"), rs.getString("image_key")}, arg)
+            .forEach(s -> attempt("구역 제안 " + s[0], () -> {
+                if (ZoneSuggestionService.isOwn((Long) s[1], (String) s[2])) storage.delete((String) s[2]);
+                jdbc.update("delete from zone_suggestions where id = ?", s[0]);
+            }));
+    }
+
     /** 탈퇴한 가구의 파일을 모두 지운다. 실패한 것은 다음 주기에 다시 시도한다. */
     public void deleteHouseholdFiles(Long householdId) {
         LocalDateTime now = LocalDateTime.now(clock.withZone(TimeConfig.KOREA));
@@ -108,6 +121,7 @@ public class DataCleanup {
                 + " where s.household_id = ? and s.files_deleted_at is null",
             (rs, i) -> new Object[] {rs.getLong("id"), rs.getBoolean("late")}, Timestamp.valueOf(now.minusHours(1)), householdId)
             .forEach(s -> deleteSessionFiles((Long) s[0], (Boolean) s[1] ? null : now));
+        deleteSuggestions("scene_id in (select id from scenes where household_id = ?)", householdId);
         jdbc.queryForList("select id from pets where household_id = ? and photo_key is not null", Long.class, householdId)
             .forEach(id -> attempt("사진 " + id, () -> {
                 storage.deletePrefix("pets/" + id + "/");
@@ -132,7 +146,9 @@ public class DataCleanup {
         // 지우지 못한 파일이 있으면 어느 세션 것인지 잃지 않도록 행을 남겨 둔다
         Integer left = jdbc.queryForObject("select (select count(*) from sessions where household_id = ? and files_deleted_at is null)"
             + " + (select count(*) from pets where household_id = ? and photo_key is not null)"
-            + " + (select count(*) from scenes where household_id = ? and image_key is not null)", Integer.class, householdId, householdId, householdId);
+            + " + (select count(*) from scenes where household_id = ? and image_key is not null)"
+            + " + (select count(*) from zone_suggestions where scene_id in (select id from scenes where household_id = ?))",
+            Integer.class, householdId, householdId, householdId, householdId);
         if (left != null && left > 0) return;
         attempt("가구 " + householdId, () -> tx.executeWithoutResult(t -> {
             List<Long> users = jdbc.queryForList("select user_id from household_members where household_id = ?", Long.class, householdId);

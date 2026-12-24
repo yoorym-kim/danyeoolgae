@@ -26,12 +26,9 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,12 +52,12 @@ public class WorkerInternalController {
     private final TrackAssignmentRepository assignments;
     private final ApplicationEventPublisher events;
     private final Clock clock;
-    private final byte[] token;
+    private final WorkerToken token;
 
     public WorkerInternalController(SessionRepository sessions, AnalysisResultRepository results, ObjectMapper om, MetricsService metrics,
                                     NotificationService notifications, SessionPetRepository sessionPets, PetRepository pets, ZoneService zones, HouseholdRepository households,
                                     TrackAssignmentRepository assignments, ApplicationEventPublisher events, Clock clock,
-                                    @Value("${app.worker.token}") String token) {
+                                    WorkerToken token) {
         this.sessions = sessions;
         this.results = results;
         this.om = om;
@@ -73,7 +70,7 @@ public class WorkerInternalController {
         this.assignments = assignments;
         this.events = events;
         this.clock = clock;
-        this.token = token.getBytes(StandardCharsets.UTF_8);
+        this.token = token;
     }
 
     public record ProgressRequest(@NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double progress) {}
@@ -88,7 +85,7 @@ public class WorkerInternalController {
     @Transactional
     public ApiResponse<StartResponse> start(@RequestHeader(value = "X-Worker-Token", required = false) String t,
                                                   @PathVariable Long id) {
-        auth(t);
+        token.check(t);
         Session s = find(id);
         if (s.getStatus() != SessionStatus.ANALYZING) {
             if (!s.getStatus().canMoveTo(SessionStatus.ANALYZING)) throw invalidState();
@@ -108,7 +105,7 @@ public class WorkerInternalController {
     @Transactional
     public ApiResponse<Void> progress(@RequestHeader(value = "X-Worker-Token", required = false) String t,
                                       @PathVariable Long id, @Valid @RequestBody ProgressRequest r) {
-        auth(t);
+        token.check(t);
         Session s = find(id);
         s.setProgress(r.progress());
         events.publishEvent(SessionChanged.of(s));
@@ -119,7 +116,7 @@ public class WorkerInternalController {
     @Transactional
     public ApiResponse<Map<String, Object>> result(@RequestHeader(value = "X-Worker-Token", required = false) String t,
                                                    @PathVariable Long id, @Valid @RequestBody ResultRequest r) {
-        auth(t);
+        token.check(t);
         Session s = find(id);
         boolean analyzing = s.getStatus() == SessionStatus.ANALYZING;
         if (!analyzing && results.existsByIdempotencyKey(r.idempotencyKey())) {
@@ -148,7 +145,7 @@ public class WorkerInternalController {
     @Transactional
     public ApiResponse<Map<String, Object>> failure(@RequestHeader(value = "X-Worker-Token", required = false) String t,
                                                     @PathVariable Long id, @Valid @RequestBody FailureRequest r) {
-        auth(t);
+        token.check(t);
         Session s = find(id);
         if (r.attempt() >= MAX_ATTEMPTS && s.getStatus().canMoveTo(SessionStatus.FAILED)) {
             // 다시 분석하다 실패하면 이전 리포트를 그대로 보여 준다
@@ -176,11 +173,6 @@ public class WorkerInternalController {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    private void auth(String given) {
-        boolean ok = given != null && MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), token);
-        if (!ok) throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "내부 API 인증에 실패했습니다.");
     }
 
     /** 탈퇴했거나 영상을 지운 세션은 없는 것으로 답해, 분석 중이던 워커를 멈춘다. */

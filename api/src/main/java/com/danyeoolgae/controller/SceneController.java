@@ -2,6 +2,7 @@ package com.danyeoolgae.controller;
 
 import com.danyeoolgae.entity.Scene;
 import com.danyeoolgae.entity.Zone;
+import com.danyeoolgae.entity.ZoneSuggestion;
 import com.danyeoolgae.repository.SceneRepository;
 import com.danyeoolgae.repository.ZoneRepository;
 
@@ -10,6 +11,7 @@ import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.service.ImageStore;
 import com.danyeoolgae.service.ZoneService;
+import com.danyeoolgae.service.ZoneSuggestionService;
 import com.danyeoolgae.service.ZoneService.ZoneIn;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -33,8 +35,11 @@ public class SceneController {
     private final CurrentHousehold household;
     private final ZoneService zoneService;
     private final ImageStore images;
+    private final ZoneSuggestionService suggestions;
 
-    public SceneController(SceneRepository scenes, ZoneRepository zones, CurrentHousehold household, ZoneService zoneService, ImageStore images) {
+    public SceneController(SceneRepository scenes, ZoneRepository zones, CurrentHousehold household, ZoneService zoneService, ImageStore images,
+                           ZoneSuggestionService suggestions) {
+        this.suggestions = suggestions;
         this.images = images;
         this.scenes = scenes;
         this.zones = zones;
@@ -48,6 +53,10 @@ public class SceneController {
                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "구역을 그릴 때 쓴 화면(1시간 유효). 없으면 null") String imageUrl) {}
     public record PutZones(@NotNull @Valid List<ZoneIn> zones) {}
     public record ZoneOut(Long zoneId, String name, String origin, List<List<Double>> polygon) {}
+
+    public record SuggestedZones(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long suggestionId,
+                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ZoneSuggestion.Status status,
+                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "찾은 구역. 겹치면 작은 것이 앞에 온다. 끝나기 전이거나 찾은 것이 없으면 비어 있다") List<ZoneIn> zones) {}
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -89,6 +98,22 @@ public class SceneController {
     public ApiResponse<SceneItem> deleteImage(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         return ApiResponse.ok(changeImage(find(userId, id), null));
     }
+
+    /** Z001 화면에서 침대, 소파 같은 물건을 찾아 구역으로 제안한다. 본문은 사진 파일 그대로이고, 비우면 장면에 저장된 화면을 쓴다. */
+    @PostMapping("/{id}/zone-suggestions")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ApiResponse<SuggestedZones> suggest(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+                                               @Parameter(hidden = true) HttpServletRequest request) throws IOException {
+        return ApiResponse.ok(toOut(suggestions.request(find(userId, id), request.getInputStream())));
+    }
+
+    /** 끝날 때까지 다시 물어본다. 한 시간이 지나면 지워져 404. */
+    @GetMapping("/{id}/zone-suggestions/{suggestionId}")
+    public ApiResponse<SuggestedZones> suggestion(@AuthenticationPrincipal Long userId, @PathVariable Long id, @PathVariable Long suggestionId) {
+        return ApiResponse.ok(toOut(suggestions.get(find(userId, id).getId(), suggestionId)));
+    }
+
+    private SuggestedZones toOut(ZoneSuggestion s) { return new SuggestedZones(s.getId(), s.getStatus(), suggestions.found(s)); }
 
     private SceneItem changeImage(Scene s, String key) {
         String old = s.getImageKey();
