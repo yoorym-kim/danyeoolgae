@@ -42,8 +42,10 @@ class ClaudeReportWriterTest {
     @AfterEach
     void stop() { server.stop(0); }
 
+    private ClaudeClient client() { return new ClaudeClient("test-key", "test-model", "http://127.0.0.1:" + server.getAddress().getPort()); }
+
     private ClaudeReportWriter writer() {
-        return new ClaudeReportWriter("test-key", "test-model", "http://127.0.0.1:" + server.getAddress().getPort());
+        return new ClaudeReportWriter(client());
     }
 
     @Test
@@ -55,21 +57,35 @@ class ClaudeReportWriterTest {
         assertTrue(request.get().toString().contains("불안지수: 20점"));
     }
 
+    /** 대화는 정해진 모양으로만 답하게 하고, 지시문과 보호자의 글을 나눠 보낸다. */
+    @Test
+    void R009_chatAsksForStructuredOutput() {
+        assertEquals("편안했어요.", new ClaudeChatAssistant(client()).answer("<보호자말>\n쉬었어요\n</보호자말>"));
+        JsonNode format = request.get().at("/output_config/format");
+        assertEquals("json_schema", format.path("type").asText());
+        assertEquals("low", request.get().at("/output_config/effort").asText());
+        assertEquals("[\"reply\",\"corrections\"]", format.at("/schema/required").toString());
+        assertFalse(format.at("/schema/additionalProperties").asBoolean(true));
+        assertEquals("[\"REST\",\"MOVE\",\"PACING\",\"ABSENT\"]", format.at("/schema/properties/corrections/items/properties/actual/enum").toString());
+        assertEquals(1, request.get().path("messages").size());
+        assertFalse(request.get().path("system").toString().contains("쉬었어요"));
+    }
+
     @Test
     void refusedCutOffAndErrorAnswersAreNotUsed() {
         for (String r : new String[] {"refusal", "max_tokens"}) {
             reason = r;
-            assertThrows(ReportWriter.ReportWriterException.class, () -> writer().write("x"));
+            assertThrows(AiException.class, () -> writer().write("x"));
         }
         status = 400;
-        var e = assertThrows(ReportWriter.ReportWriterException.class, () -> writer().write("x"));
+        var e = assertThrows(AiException.class, () -> writer().write("x"));
         assertTrue(e.getMessage().contains("400"));
     }
 
     @Test
     void turnedOffWithoutKeyOrModel() {
-        assertFalse(new ClaudeReportWriter("", "m", "").enabled());
-        assertFalse(new ClaudeReportWriter("k", "", "").enabled());
+        assertFalse(new ClaudeReportWriter(new ClaudeClient("", "m", "")).enabled());
+        assertFalse(new ClaudeReportWriter(new ClaudeClient("k", "", "")).enabled());
         assertTrue(writer().enabled());
     }
 }

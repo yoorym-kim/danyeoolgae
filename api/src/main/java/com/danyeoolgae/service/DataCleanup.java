@@ -34,6 +34,7 @@ public class DataCleanup {
         "delete from share_links where session_id in (select id from sessions where household_id = ?)",
         "delete from share_reports where household_id = ?",
         "delete from track_assignments where session_id in (select id from sessions where household_id = ?)",
+        "delete from session_corrections where session_id in (select id from sessions where household_id = ?)",
         "delete from session_metrics where session_id in (select id from sessions where household_id = ?)",
         "delete from analysis_results where session_id in (select id from sessions where household_id = ?)",
         "delete from session_pets where session_id in (select id from sessions where household_id = ?)",

@@ -3,7 +3,9 @@ package com.danyeoolgae.service;
 import com.danyeoolgae.entity.SessionMetrics;
 import com.danyeoolgae.service.analysis.AnxietyScorer;
 
+import com.danyeoolgae.repository.SessionCorrectionRepository;
 import com.danyeoolgae.repository.SessionMetricsRepository;
+import com.danyeoolgae.service.analysis.Corrections;
 import com.danyeoolgae.service.analysis.Features;
 import com.danyeoolgae.service.analysis.MetricsCalculator;
 import com.danyeoolgae.service.analysis.Tracks;
@@ -31,10 +33,12 @@ public class MetricsService {
     private final SessionMetricsRepository repo;
     private final SessionPetRepository sessionPets;
     private final ObjectMapper om;
+    private final SessionCorrectionRepository corrections;
     private final NotificationService notifications;
 
     public MetricsService(SessionMetricsRepository repo, SessionPetRepository sessionPets, ObjectMapper om,
-                          NotificationService notifications) {
+                          NotificationService notifications, SessionCorrectionRepository corrections) {
+        this.corrections = corrections;
         this.notifications = notifications;
         this.repo = repo;
         this.sessionPets = sessionPets;
@@ -56,29 +60,44 @@ public class MetricsService {
         }
     }
 
-    /** 한 아이의 결과(트랙 하나로 합친 것)로 지표를 저장한다. 이미 있으면 건너뛴다. */
+    /** 한 아이의 결과(트랙 하나로 합친 것)에 보호자가 고친 구간을 덧씌워 지표를 저장한다. 이미 있으면 건너뛴다. */
     public void compute(Session session, Long petId, JsonNode result, int durationSec) {
-        if (repo.existsBySessionIdAndPetId(session.getId(), petId)) return;
+        if (!repo.existsBySessionIdAndPetId(session.getId(), petId)) compute(session, petId, result, durationSec, true);
+    }
+
+    /**
+     * 고친 구간이 바뀐 외출의 지표를 다시 계산하고, 이 아이의 뒤 외출 점수도 다시 매긴다. 이탈 알림은 보내지 않는다.
+     * 행을 새로 만들므로, 그사이 만들던 쉬운 설명은 저장되지 않고 버려진다.
+     */
+    public SessionMetrics corrected(Session session, SessionMetrics old, JsonNode result) {
+        repo.deleteBySessionIdAndPetId(session.getId(), old.getPetId());
+        SessionMetrics m = compute(session, old.getPetId(), result, old.getDurationSec(), false);
+        rescore(old.getPetId(), session.getStartedAt(), true);
+        return m;
+    }
+
+    private SessionMetrics compute(Session session, Long petId, JsonNode original, int durationSec, boolean notify) {
+        JsonNode result = Corrections.apply(original, corrections.of(session.getId(), petId), durationSec);
         Features f = MetricsCalculator.compute(result, durationSec);
         int visible = MetricsCalculator.visibleSec(result, durationSec);
         String zoneJson = json(f.zoneStaySec());
         if (!MetricsCalculator.hasData(result)) {
             // 행동이 하나도 인식되지 않으면 점수를 꾸며내지 않는다
-            repo.save(new SessionMetrics(session.getId(), petId, f, visible, null, "UNKNOWN", false, null, zoneJson));
-            return;
+            return repo.save(new SessionMetrics(session.getId(), petId, f, visible, null, "UNKNOWN", false, null, zoneJson));
         }
         List<SessionMetrics> prev = repo.earlier(petId, session.getStartedAt(), session.getId());
         AnxietyScorer.Baseline baseline = AnxietyScorer.baselineOf(prev.stream().map(m -> m.toFeatures(Map.of())).toList());
         boolean learning = baseline == null;
         AnxietyScorer.Score score = AnxietyScorer.score(f, learning ? AnxietyScorer.GENERAL : baseline);
-        repo.save(new SessionMetrics(session.getId(), petId, f, visible, score.index(), score.grade(), learning,
+        SessionMetrics saved = repo.save(new SessionMetrics(session.getId(), petId, f, visible, score.index(), score.grade(), learning,
             learning ? null : json(AnxietyScorer.asMap(baseline)), zoneJson));
-        if (!learning) {
+        if (notify && !learning) {
             // 학습 기간에는 이탈 알림을 보내지 않는다. 가장 크게 벗어난 지표가 기준 이상일 때만 알린다.
             AnxietyScorer.zScores(f, baseline).entrySet().stream().max(Map.Entry.comparingByValue())
                 .filter(e -> e.getValue() >= DEVIATION_Z)
                 .ifPresent(e -> notifications.baselineDeviation(session.getHouseholdId(), session.getId(), petId, e.getKey(), e.getValue()));
         }
+        return saved;
     }
 
     /**
@@ -88,18 +107,26 @@ public class MetricsService {
     public boolean reordered(SessionMetrics moved, LocalDateTime before, LocalDateTime after) {
         if (moved.getAnxietyIndex() == null) return false;
         LocalDateTime from = before.isBefore(after) ? before : after, to = before.isBefore(after) ? after : before;
-        List<SessionMetrics> all = repo.scoredFrom(moved.getPetId(), from);
         if (repo.countBetween(moved.getPetId(), moved.getSessionId(), from, to) == 0) return false;
+        rescore(moved.getPetId(), from, false);
+        return true;
+    }
+
+    /** @param firstChanged 첫 외출의 지표가 바뀌었다. 바로 뒤 외출의 쉬운 설명은 점수가 그대로여도 옛 점수와 비교한 것이라 함께 지운다. */
+    private void rescore(Long petId, LocalDateTime from, boolean firstChanged) {
         List<Features> past = new ArrayList<>();
-        repo.earlierThan(moved.getPetId(), from).forEach(m -> past.add(m.toFeatures(Map.of())));
-        for (SessionMetrics m : all) {
+        repo.earlierThan(petId, from).forEach(m -> past.add(m.toFeatures(Map.of())));
+        boolean first = firstChanged, previousChanged = firstChanged;
+        for (SessionMetrics m : repo.scoredFrom(petId, from)) {
             Features f = m.toFeatures(Map.of());
             AnxietyScorer.Baseline baseline = AnxietyScorer.baselineOf(past);
             AnxietyScorer.Score score = AnxietyScorer.score(f, baseline == null ? AnxietyScorer.GENERAL : baseline);
-            m.rescore(score.index(), score.grade(), baseline == null, baseline == null ? null : json(AnxietyScorer.asMap(baseline)));
+            boolean changed = m.rescore(score.index(), score.grade(), baseline == null, baseline == null ? null : json(AnxietyScorer.asMap(baseline)));
+            if (previousChanged) m.forgetNarrative();
+            previousChanged = changed || first;
+            first = false;
             past.add(0, f); // earlier()와 같이 최신순
         }
-        return true;
     }
 
     public Map<String, Integer> zoneStay(SessionMetrics m) {

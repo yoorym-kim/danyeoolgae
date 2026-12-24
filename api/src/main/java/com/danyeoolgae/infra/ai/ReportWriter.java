@@ -5,10 +5,6 @@ public interface ReportWriter {
     /** 키와 모델이 설정돼 쓸 수 있는지. */
     boolean enabled();
 
-    /** 지표 목록을 받아 설명 문장을 돌려준다. 만들지 못하면 {@link ReportWriterException}. */
+    /** 지표 목록을 받아 설명 문장을 돌려준다. 만들지 못하면 {@link AiException}. */
     String write(String facts);
-
-    class ReportWriterException extends RuntimeException {
-        public ReportWriterException(String message, Throwable cause) { super(message, cause); }
-    }
 }

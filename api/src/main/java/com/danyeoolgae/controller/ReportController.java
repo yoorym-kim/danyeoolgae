@@ -1,28 +1,13 @@
 package com.danyeoolgae.controller;
 
 import com.danyeoolgae.entity.SessionMetrics;
-import com.danyeoolgae.repository.SessionMetricsRepository;
-import com.danyeoolgae.entity.SessionPet;
-import com.danyeoolgae.repository.SessionPetRepository;
 import com.danyeoolgae.service.EvidenceService;
-import com.danyeoolgae.service.MetricsService;
 import com.danyeoolgae.service.NarrativeService;
 import com.danyeoolgae.service.SessionReportService;
-import com.danyeoolgae.entity.Pet;
-import com.danyeoolgae.repository.PetRepository;
 
-import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
-import com.danyeoolgae.entity.Session;
-import com.danyeoolgae.repository.SessionRepository;
-import com.danyeoolgae.entity.SessionStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.util.Comparator;
-import java.util.List;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,28 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/sessions/{id}")
 public class ReportController {
-    private final SessionRepository sessions;
-    private final SessionPetRepository sessionPets;
-    private final SessionMetricsRepository metrics;
-    private final MetricsService metricsService;
     private final CurrentHousehold household;
     private final EvidenceService evidenceService;
     private final NarrativeService narratives;
-    private final PetRepository pets;
     private final SessionReportService reports;
 
-    public ReportController(SessionRepository sessions, SessionMetricsRepository metrics, MetricsService metricsService,
-                            CurrentHousehold household, SessionPetRepository sessionPets,
-                            EvidenceService evidenceService, NarrativeService narratives, PetRepository pets, SessionReportService reports) {
-        this.reports = reports;
-        this.narratives = narratives;
-        this.pets = pets;
-        this.evidenceService = evidenceService;
-        this.sessionPets = sessionPets;
-        this.sessions = sessions;
-        this.metrics = metrics;
-        this.metricsService = metricsService;
+    public ReportController(CurrentHousehold household, EvidenceService evidenceService, NarrativeService narratives, SessionReportService reports) {
         this.household = household;
+        this.evidenceService = evidenceService;
+        this.narratives = narratives;
+        this.reports = reports;
     }
 
     public record SessionSummary(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learning,
@@ -67,27 +40,26 @@ public class ReportController {
     @GetMapping("/summary")
     public ApiResponse<SessionSummary> summary(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                @RequestParam(required = false) Long petId) {
-        Loaded l = load(userId, id, petId);
-        SessionMetrics m = l.metrics;
+        SessionReportService.Loaded l = load(userId, id, petId);
+        SessionMetrics m = l.metrics();
         SummaryMetrics met = new SummaryMetrics(m.getCalmAfterSec(), m.getAnxietyOnsetSec(), m.getDoorZoneRatio(), m.getPacingScore());
         return ApiResponse.ok(new SessionSummary(id, m.getPetId(), m.getGrade(), m.isLearning(), met, m.getAnxietyIndex(),
-            new SuggestionType(reports.suggestion(l.session, m).type())));
+            new SuggestionType(reports.suggestion(l.session(), m).type())));
     }
 
     @GetMapping("/report")
     public ApiResponse<SessionReportService.SessionReport> report(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                              @RequestParam(required = false) Long petId) {
-        Loaded l = load(userId, id, petId);
-        return ApiResponse.ok(reports.of(l.session, l.metrics));
+        SessionReportService.Loaded l = load(userId, id, petId);
+        return ApiResponse.ok(reports.of(l.session(), l.metrics()));
     }
 
     /** R009 결과가 나온 영상 구간. */
     @GetMapping("/evidence")
     public ApiResponse<EvidenceService.SessionEvidence> evidence(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                                  @RequestParam(required = false) Long petId) {
-        Loaded l = load(userId, id, petId);
-        boolean multi = sessionPets.findBySessionIdIn(List.of(id)).size() > 1;
-        return ApiResponse.ok(evidenceService.of(l.session, l.metrics.getPetId(), multi));
+        SessionReportService.Loaded l = load(userId, id, petId);
+        return ApiResponse.ok(evidenceService.of(l.session(), l.metrics()));
     }
 
     /** available이 false면 새로 만들 수 없다(기능이 꺼졌거나 행동을 인식하지 못한 기록). text는 만들기 전에 null. */
@@ -98,7 +70,7 @@ public class ReportController {
     @GetMapping("/narrative")
     public ApiResponse<SessionNarrative> narrative(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                    @RequestParam(required = false) Long petId) {
-        SessionMetrics m = load(userId, id, petId).metrics;
+        SessionMetrics m = load(userId, id, petId).metrics();
         return ApiResponse.ok(new SessionNarrative(narratives.available(m), m.getNarrative()));
     }
 
@@ -106,38 +78,11 @@ public class ReportController {
     @PostMapping("/narrative")
     public ApiResponse<SessionNarrative> createNarrative(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                          @RequestParam(required = false) Long petId) {
-        Loaded l = load(userId, id, petId);
-        SessionMetrics m = l.metrics;
-        SessionReportService.SessionReport r = reports.of(l.session, m);
-        SessionReportService.Comparison c = r.comparison();
-        Map<String, String> changes = new LinkedHashMap<>();
-        c.changes().forEach(z -> changes.put(z.zone(), z.note()));
-        String text = narratives.create(m, l.session.getHouseholdId(), new NarrativeService.Facts(
-            pets.findById(m.getPetId()).map(Pet::getName).orElseThrow(), metricsService.zoneStay(m),
-            c.previous() == null ? null : c.previous().anxietyIndex(), c.anxietyIndexDelta(), changes,
-            r.recommendations().get(0).text()));
+        SessionReportService.Loaded l = load(userId, id, petId);
+        SessionMetrics m = l.metrics();
+        String text = narratives.create(m, l.session().getHouseholdId(), reports.facts(l.session(), m));
         return ApiResponse.ok(new SessionNarrative(true, text));
     }
 
-    private record Loaded(Session session, SessionMetrics metrics) {}
-
-    /** petId가 없으면 지표가 있는 아이 중 petId가 가장 작은 아이. */
-    private Loaded load(Long userId, Long id, Long petId) {
-        Session s = sessions.findByIdAndHouseholdId(id, household.idOf(userId))
-            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
-        if (s.getStatus() != SessionStatus.ANALYZED) {
-            throw new ApiException(HttpStatus.CONFLICT, "INVALID_SESSION_STATE", "분석이 끝난 세션만 볼 수 있습니다.");
-        }
-        List<Long> pets = sessionPets.findBySessionIdIn(List.of(id)).stream().map(SessionPet::getPetId).toList();
-        if (petId != null && !pets.contains(petId)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "이 세션의 반려동물이 아닙니다.");
-        }
-        SessionMetrics m = metrics.findBySessionId(id).stream()
-            .filter(x -> petId == null || x.getPetId().equals(petId))
-            .min(Comparator.comparing(SessionMetrics::getPetId))
-            .orElseThrow(() -> pets.size() > 1
-                ? new ApiException(HttpStatus.CONFLICT, "PETS_NOT_ASSIGNED", "어느 아이인지 먼저 지정해 주세요.")
-                : new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "지표를 찾을 수 없습니다."));
-        return new Loaded(s, m);
-    }
+    private SessionReportService.Loaded load(Long userId, Long id, Long petId) { return reports.load(household.idOf(userId), id, petId); }
 }

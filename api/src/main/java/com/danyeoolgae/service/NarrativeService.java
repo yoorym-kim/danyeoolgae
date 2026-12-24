@@ -2,10 +2,10 @@ package com.danyeoolgae.service;
 
 import com.danyeoolgae.entity.SessionMetrics;
 import com.danyeoolgae.global.exception.ApiException;
+import com.danyeoolgae.infra.ai.AiException;
 import com.danyeoolgae.infra.ai.ReportWriter;
 import com.danyeoolgae.repository.SessionMetricsRepository;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,10 +26,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class NarrativeService {
-    /** 비용이 예상 밖으로 늘지 않게 하는 하루 한도(제안값). 서버가 한 대라 메모리에서 센다. */
+    /** 하루 한도(제안값). 다시 만드는 것까지 센다. */
     static final int DAILY_PER_HOUSEHOLD = 10, DAILY_TOTAL = 100;
     static final int MAX_LENGTH = 500;
-    private static final String PET = "{아이}";
+    static final String PET = "{아이}";
     private static final Pattern NUMBER = Pattern.compile("\\d+(?:\\.\\d+)?");
     private static final Pattern SYMBOL = Pattern.compile("\\{[^{}]*}");
     private static final Pattern FORBIDDEN = Pattern.compile("진단|치료|처방|투약|복용|약물|약을|질병|질환|증후군|분리\\s*불안|우울증");
@@ -37,15 +37,12 @@ public class NarrativeService {
 
     private final ReportWriter writer;
     private final SessionMetricsRepository metrics;
-    private final Clock clock;
-    private final Map<Long, Integer> used = new HashMap<>();
-    private int usedTotal;
-    private LocalDate day;
+    private final DailyLimit limit;
 
     public NarrativeService(ReportWriter writer, SessionMetricsRepository metrics, Clock clock) {
         this.writer = writer;
         this.metrics = metrics;
-        this.clock = clock;
+        this.limit = new DailyLimit(DAILY_PER_HOUSEHOLD, DAILY_TOTAL, clock);
     }
 
     /** 문장으로 옮길 값. 이전 외출이 없으면 previousIndex와 indexDelta는 null. */
@@ -66,11 +63,13 @@ public class NarrativeService {
         for (String zone : facts.zoneStay().keySet()) names.put("{구역" + names.size() + "}", zone);
         String input = describe(m, facts, names);
         for (int attempt = 1; attempt <= 2; attempt++) {
-            count(householdId);
+            if (!limit.take(householdId)) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "NARRATIVE_LIMIT", "오늘 만들 수 있는 설명을 모두 썼습니다. 내일 다시 시도해 주세요.");
+            }
             String text;
             try {
                 text = writer.write(input);
-            } catch (ReportWriter.ReportWriterException e) {
+            } catch (AiException e) {
                 log.warn("세션 {} 설명을 만들지 못함: {}", m.getSessionId(), e.getMessage());
                 break;
             }
@@ -85,21 +84,7 @@ public class NarrativeService {
         throw new ApiException(HttpStatus.BAD_GATEWAY, "NARRATIVE_FAILED", "설명을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     }
 
-    private synchronized void count(Long householdId) {
-        LocalDate today = LocalDate.now(clock.withZone(com.danyeoolgae.config.TimeConfig.KOREA));
-        if (!today.equals(day)) {
-            day = today;
-            used.clear();
-            usedTotal = 0;
-        }
-        if (usedTotal >= DAILY_TOTAL || used.getOrDefault(householdId, 0) >= DAILY_PER_HOUSEHOLD) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "NARRATIVE_LIMIT", "오늘 만들 수 있는 설명을 모두 썼습니다. 내일 다시 시도해 주세요.");
-        }
-        usedTotal++;
-        used.merge(householdId, 1, Integer::sum);
-    }
-
-    private static String describe(SessionMetrics m, Facts f, Map<String, String> names) {
+    static String describe(SessionMetrics m, Facts f, Map<String, String> names) {
         Map<String, String> symbols = new HashMap<>();
         names.forEach((symbol, name) -> { if (!symbol.equals(PET)) symbols.put(name, symbol); });
         List<String> lines = new ArrayList<>();
@@ -163,7 +148,7 @@ public class NarrativeService {
         };
     }
 
-    private static String time(int sec) {
+    static String time(int sec) {
         int h = sec / 3600, min = sec % 3600 / 60, s = sec % 60;
         String out = (h > 0 ? h + "시간 " : "") + (min > 0 ? min + "분 " : "") + (s > 0 ? s + "초" : "");
         return out.isBlank() ? "0초" : out.strip();
