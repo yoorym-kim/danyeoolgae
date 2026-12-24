@@ -348,8 +348,10 @@ class TrackAssignmentTest {
     }
 
     private long create(Home h, String startedAt) throws Exception {
-        return send(h.token, post("/api/v1/sessions"), "{\"sceneId\":" + h.scene + ",\"petIds\":[" + h.a
+        long sid = send(h.token, post("/api/v1/sessions"), "{\"sceneId\":" + h.scene + ",\"petIds\":[" + h.a
             + "],\"mode\":\"UPLOAD\",\"startedAt\":\"" + startedAt + "\"}").data().path("sessionId").asLong();
+        send(h.token, post("/api/v1/sessions/" + sid + "/upload"), "{\"contentType\":\"video/mp4\",\"sizeBytes\":1000}");
+        return sid;
     }
 
     /** S006: 상세의 petIds·petGrades는 목록 항목과 같다. 지정 전이면 petGrades는 빈 배열이다. */

@@ -100,7 +100,8 @@ class ReportContractTest {
             analyzed("2026-03-04T12:00:00", "러그", 600),   // 안정 3회 연속 → EXTEND
             analyzed("2026-03-10T10:00:00", "러그", 200, "소파", 400), // 본인 기준선
             analyzed("2026-03-11T10:00:00"),               // UNKNOWN
-            create("2026-03-12T10:00:00")};                // 분석 전
+            create("2026-03-12T10:00:00")};                // 분석 전. 올리는 중
+        send(post("/api/v1/sessions/" + ids[5] + "/upload"), "{\"contentType\":\"video/mp4\",\"sizeBytes\":1000}");
     }
 
     private static final String ZERO_METRICS = "{\"calmAfterSec\":0,\"anxietyOnsetSec\":null,\"doorZoneRatio\":0.0,\"pacingScore\":0.0}";
