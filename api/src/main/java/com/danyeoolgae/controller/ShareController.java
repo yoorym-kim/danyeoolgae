@@ -15,6 +15,7 @@ import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.service.NarrativeService;
 import com.danyeoolgae.service.ProgressService;
+import com.danyeoolgae.service.ReportClipService;
 import com.danyeoolgae.service.SessionReportService;
 import com.danyeoolgae.entity.Pet;
 import com.danyeoolgae.repository.PetRepository;
@@ -28,6 +29,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -66,6 +68,7 @@ public class ShareController {
     private final ProgressService progress;
     private final CurrentHousehold household;
     private final NarrativeService narratives;
+    private final ReportClipService clips;
     private final ObjectMapper om;
     private final String publicUrl;
     private final SecureRandom random = new SecureRandom();
@@ -73,7 +76,8 @@ public class ShareController {
     public ShareController(ShareReportRepository reports, ShareLinkRepository links, PetRepository pets,
                            ProgressService progress, CurrentHousehold household,
                            ObjectMapper om, @Value("${app.public-url}") String publicUrl,
-                           SessionRepository sessions, SessionMetricsRepository metrics, SessionReportService sessionReports, NarrativeService narratives) {
+                           SessionRepository sessions, SessionMetricsRepository metrics, SessionReportService sessionReports, NarrativeService narratives, ReportClipService clips) {
+        this.clips = clips;
         this.narratives = narratives;
         this.sessions = sessions;
         this.metrics = metrics;
@@ -89,7 +93,8 @@ public class ShareController {
 
     public record CreateReport(@NotNull LocalDate fromDate, @NotNull LocalDate toDate, List<Long> clipIds) {}
     public record CreateLink(@NotNull @Min(1) @Max(30) Integer expiresInDays,
-                             @NotBlank @Pattern(regexp = "SUMMARY|SUMMARY_WITH_CLIPS") String scope) {}
+                             @NotBlank @Pattern(regexp = "SUMMARY|SUMMARY_WITH_CLIPS") String scope,
+                             @Schema(description = "SUMMARY_WITH_CLIPS일 때 보여 줄 장면의 외출. 리포트의 clips에 있는 것만") @Size(max = ReportClipService.MAX_CLIPS) List<@NotNull Long> clipSessionIds) {}
 
     /** 링크 시각은 저장·비교·응답 모두 UTC. 다른 화면 시각(한국 시각)과 다르다. */
     static final String UTC = "UTC 기준, 시간대 없음";
@@ -98,7 +103,8 @@ public class ShareController {
     public record ReportListItem(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate fromDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate toDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int sessionCount) {}
     public record ReportList(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReportListItem> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
     public record TrendReport(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long reportId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate fromDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate toDate,
-                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int sessionCount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips,
+                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int sessionCount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend,
+                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "외출마다 하나씩 고른 대표 장면. 불안지수가 높은 외출부터 최대 6개를 날짜 순으로 준다") List<ReportClipService.ReportClip> clips,
                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer,
                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "전문가가 읽을 요약. 만들지 않았으면 null") String summary,
                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "요약을 만들 수 있는 서버인지") boolean summaryAvailable) {}
@@ -122,7 +128,7 @@ public class ShareController {
                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SessionReportService.Recommendation> recommendations) {}
     /** 로그인 없이 보는 응답. 반려동물·가구·사용자 식별자를 넣지 않는다. */
     public record SharedView(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) SharedPet pet, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Period period, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend,
-                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer,
+                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "소유자가 고른 대표 장면. 고르지 않았으면 비어 있다") List<ReportClipService.SharedClip> clips, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer,
                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "외출 하나를 공유한 링크일 때만. 이때 trend는 비어 있다") SharedOuting outing,
                              @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "기간 리포트의 요약. 소유자가 만들지 않았으면 null") String summary) {}
 
@@ -164,7 +170,7 @@ public class ShareController {
     public ApiResponse<TrendReport> report(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         ShareReport s = reportOf(id, household.idOf(userId));
         return ApiResponse.ok(new TrendReport(s.getId(), s.getPetId(), s.getFromDate(), s.getToDate(), s.getSessionCount(),
-            trendOf(s), List.of(), DISCLAIMER, s.getSummary(), narratives.enabled()));
+            trendOf(s), clips.of(s), DISCLAIMER, s.getSummary(), narratives.enabled()));
     }
 
     public record ReportSummary(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String summary) {}
@@ -195,9 +201,11 @@ public class ShareController {
                                                        @Valid @RequestBody CreateLink r) {
         household.requireOwner(userId);
         ShareReport s = reportOf(id, household.idOf(userId));
+        String chosen = !"SUMMARY_WITH_CLIPS".equals(r.scope()) || r.clipSessionIds() == null || r.clipSessionIds().isEmpty() ? null : clips.choose(s, r.clipSessionIds())
+            .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "CLIPS_CHANGED", "고른 장면이 바뀌었습니다. 새로고침한 뒤 다시 골라 주세요."));
         String token = newToken();
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        ShareLink l = links.save(new ShareLink(s.getId(), hash(token), r.scope(), now.plusDays(r.expiresInDays()), now));
+        ShareLink l = links.save(new ShareLink(s.getId(), hash(token), r.scope(), now.plusDays(r.expiresInDays()), now).withClips(chosen));
         return ApiResponse.ok(issued(l, token));
     }
 
@@ -277,7 +285,7 @@ public class ShareController {
         ShareReport s = reports.findById(l.getReportId()).orElseThrow();
         Pet pet = pets.findById(s.getPetId()).orElseThrow();
         return ApiResponse.ok(new SharedView(new SharedPet(pet.getName(), pet.getSpecies()), new Period(s.getFromDate(), s.getToDate()),
-            trendOf(s), List.of(), DISCLAIMER, null, s.getSummary())); // 대표 클립은 클립 생성 기능 이후에 채운다
+            trendOf(s), clips.shared(l.getClipsJson(), s.getPetId()), DISCLAIMER, null, s.getSummary()));
     }
 
     private SharedView outing(ShareLink l) {

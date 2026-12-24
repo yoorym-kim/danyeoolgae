@@ -97,6 +97,11 @@ public class EvidenceService {
         return Corrections.apply(original(s, m.getPetId()), corrections.of(s.getId(), m.getPetId()), m.getDurationSec());
     }
 
+    /** 결과를 판단한 장면. 시작 시각 순서다. */
+    public List<Evidence.Moment> moments(Session s, SessionMetrics m) {
+        return Evidence.pick(corrected(s, m), pets.findById(m.getPetId()).map(Pet::getSpecies).orElse(null));
+    }
+
     public SessionEvidence of(Session s, SessionMetrics m) {
         JsonNode payload = corrected(s, m);
         String species = pets.findById(m.getPetId()).map(Pet::getSpecies).orElse(null);
