@@ -18,7 +18,7 @@ if ! grep -q '^VAPID_' "$ROOT/.env"; then
   key=$(mktemp)
   openssl ecparam -name prime256v1 -genkey -noout -outform DER -out "$key" # 비밀 값은 8번째부터 32바이트, 공개 키는 마지막 65바이트
   public=$(tail -c 65 "$key" | b64url)
-  private=$(tail -c +8 "$key" | head -c 32 | b64url)
+  private=$(head -c 39 "$key" | tail -c 32 | b64url)
   rm -f "$key"
   if [ ${#public} != 87 ] || [ ${#private} != 43 ]; then echo "푸시 키를 만들지 못했습니다."; exit 1; fi
   printf '\nVAPID_PUBLIC_KEY=%s\nVAPID_PRIVATE_KEY=%s\n' "$public" "$private" >> "$ROOT/.env"
