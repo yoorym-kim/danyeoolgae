@@ -4,6 +4,7 @@ import com.danyeoolgae.global.jwt.JwtAuthFilter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.danyeoolgae.global.response.ApiResponse;
+import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -44,6 +45,7 @@ public class SecurityConfig {
             .csrf(c -> c.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()  // 이미 인증하고 연 이벤트 연결이 끝날 때 다시 검사하지 않는다
                 .requestMatchers("/api/v1/auth/**", "/api/v1/internal/**", "/api/v1/share/**", "/api/v1/local-storage/**", "/api/v1/health", "/actuator/health", "/api/v1/docs/**", "/api/v1/docs", "/swagger-ui/**", "/api/v1/swagger-ui.html").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {

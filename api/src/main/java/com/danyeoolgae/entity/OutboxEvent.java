@@ -22,6 +22,11 @@ public class OutboxEvent {
         this.createdAt = LocalDateTime.now();
     }
 
+    /** 워커에게 보내는 분석 요청. */
+    public static OutboxEvent analysisRequested(Session s) {
+        return new OutboxEvent("ANALYSIS_REQUESTED", "{\"sessionId\":" + s.getId() + ",\"objectKey\":\"" + s.getObjectKey() + "\"}");
+    }
+
     public String getType() { return type; }
     public String getPayload() { return payload; }
     public Long getId() { return id; }

@@ -11,6 +11,7 @@ import com.danyeoolgae.repository.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /** 서비스 내 알림. 가구의 구성원 중 그 종류를 켜 둔 사람에게 하나씩 만든다. 푸시 채널은 후속 단계. */
@@ -23,8 +24,11 @@ public class NotificationService {
     private final HouseholdMemberRepository members;
     private final UserRepository users;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    public NotificationService(NotificationRepository repo, HouseholdMemberRepository members, UserRepository users, Clock clock) {
+    public NotificationService(NotificationRepository repo, HouseholdMemberRepository members, UserRepository users, Clock clock,
+                               ApplicationEventPublisher events) {
+        this.events = events;
         this.repo = repo;
         this.members = members;
         this.users = users;
@@ -56,6 +60,7 @@ public class NotificationService {
         for (User u : users.findAllById(ids)) {
             if (!(type.equals("BASELINE_DEVIATION") ? u.isNotifyDeviation() : u.isNotifyAnalysis())) continue;
             repo.save(new Notification(u.getId(), householdId, type, sessionId, petId, metric, z, createdAt));
+            events.publishEvent(new EventStream.AlertCreated(u.getId(), type, sessionId));
         }
     }
 }

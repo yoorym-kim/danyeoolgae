@@ -11,6 +11,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListPartsRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
@@ -74,6 +75,12 @@ public class S3VideoStorage implements VideoStorage {
             }
             throw e;
         }
+    }
+
+    @Override
+    public List<Part> listParts(String objectKey, String uploadId) {
+        return s3.listPartsPaginator(ListPartsRequest.builder().bucket(bucket).key(objectKey).uploadId(uploadId).build()).parts().stream()
+            .map(p -> new Part(p.partNumber(), p.eTag())).toList();
     }
 
     @Override
