@@ -62,6 +62,29 @@ class NotificationTrendTest {
     }
 
     @Test
+    void N005_mutedKindsAreNotCreated() throws Exception {
+        String t = login("n5@example.com"), url = "/api/v1/users/me/notification-settings";
+        getAs(t, url).andExpect(jsonPath("$.data.analysis").value(true)).andExpect(jsonPath("$.data.deviation").value(true));
+        long scene = body(call(t, "/api/v1/scenes", "{\"name\":\"거실\"}")).at("/data/sceneId").asLong();
+        long pet = body(call(t, "/api/v1/pets", "{\"name\":\"보리\",\"species\":\"DOG\"}")).at("/data/petId").asLong();
+        set(t, "{\"analysis\":false,\"deviation\":true}").andExpect(status().isOk());
+        for (int i = 0; i < 3; i++) worker(session(t, scene, pet), "n5-" + i, 120);
+        getAs(t, "/api/v1/users/me/notifications").andExpect(jsonPath("$.data.totalElements").value(0));
+        worker(session(t, scene, pet), "n5-far", 1700); // 분석 완료는 껐고 이탈 알림만 온다
+        getAs(t, "/api/v1/users/me/notifications").andExpect(jsonPath("$.data.totalElements").value(1))
+            .andExpect(jsonPath("$.data.items[0].type").value("BASELINE_DEVIATION"));
+
+        set(t, "{\"analysis\":true}").andExpect(status().isBadRequest()); // 빠진 값을 끔으로 받지 않는다
+        getAs(t, url).andExpect(jsonPath("$.data.analysis").value(false)).andExpect(jsonPath("$.data.deviation").value(true));
+        String other = login("n6@example.com");
+        getAs(other, url).andExpect(jsonPath("$.data.analysis").value(true));
+    }
+
+    private ResultActions set(String t, String json) throws Exception {
+        return mvc.perform(put("/api/v1/users/me/notification-settings").header("Authorization", "Bearer " + t).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
     void notificationsDeviationCooldownReadAndTrend() throws Exception {
         String t = login("n1@example.com");
         String other = login("n2@example.com");

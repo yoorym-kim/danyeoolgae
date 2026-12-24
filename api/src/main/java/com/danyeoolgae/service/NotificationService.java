@@ -5,13 +5,15 @@ import com.danyeoolgae.entity.Notification;
 import com.danyeoolgae.repository.NotificationRepository;
 
 import com.danyeoolgae.entity.HouseholdMember;
+import com.danyeoolgae.entity.User;
 import com.danyeoolgae.repository.HouseholdMemberRepository;
+import com.danyeoolgae.repository.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 
-/** 서비스 내 알림. 가구의 모든 구성원에게 하나씩 만든다. 푸시 채널은 후속 단계. */
+/** 서비스 내 알림. 가구의 구성원 중 그 종류를 켜 둔 사람에게 하나씩 만든다. 푸시 채널은 후속 단계. */
 @Service
 public class NotificationService {
     /** 같은 반려동물의 이탈 알림 사이 최소 간격(제안값). 운영에서는 Redis TTL로 옮길 수 있다. */
@@ -19,11 +21,13 @@ public class NotificationService {
 
     private final NotificationRepository repo;
     private final HouseholdMemberRepository members;
+    private final UserRepository users;
     private final Clock clock;
 
-    public NotificationService(NotificationRepository repo, HouseholdMemberRepository members, Clock clock) {
+    public NotificationService(NotificationRepository repo, HouseholdMemberRepository members, UserRepository users, Clock clock) {
         this.repo = repo;
         this.members = members;
+        this.users = users;
         this.clock = clock;
     }
 
@@ -48,8 +52,10 @@ public class NotificationService {
 
     private void fanOut(Long householdId, String type, Long sessionId, Long petId, String metric, Double z) {
         LocalDateTime createdAt = now();
-        for (HouseholdMember m : members.findByHouseholdId(householdId)) {
-            repo.save(new Notification(m.getUserId(), householdId, type, sessionId, petId, metric, z, createdAt));
+        var ids = members.findByHouseholdId(householdId).stream().map(HouseholdMember::getUserId).toList();
+        for (User u : users.findAllById(ids)) {
+            if (!(type.equals("BASELINE_DEVIATION") ? u.isNotifyDeviation() : u.isNotifyAnalysis())) continue;
+            repo.save(new Notification(u.getId(), householdId, type, sessionId, petId, metric, z, createdAt));
         }
     }
 }

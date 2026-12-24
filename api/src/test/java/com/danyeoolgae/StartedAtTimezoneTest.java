@@ -41,6 +41,7 @@ class StartedAtTimezoneTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper om;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private TimeZone original;
     private String token;
@@ -91,6 +92,7 @@ class StartedAtTimezoneTest {
     void S001_defaultStartedAtIsKoreaTimeEvenOnUtcServer() throws Exception {
         signUp("tz1@example.com");
         long sid = create(null).at("/data/sessionId").asLong();
+        send(post("/api/v1/sessions/" + sid + "/upload"), "{\"contentType\":\"video/mp4\",\"sizeBytes\":1000}");
         assertEquals("2026-03-09T00:30:00", send(get("/api/v1/sessions"), null).at("/data/items/0/startedAt").asText());
         assertEquals("2026-03-09T00:30:00", send(get("/api/v1/sessions/" + sid), null).at("/data/startedAt").asText());
     }
@@ -98,12 +100,14 @@ class StartedAtTimezoneTest {
     @Test
     void S001_futureStartedAtIsRejectedBeyondFiveMinutes() throws Exception {
         signUp("tz2@example.com");
-        assertEquals("SUCCESS", create("2026-03-09T00:35:00").path("code").asText()); // 기기 시계 오차 5분
+        JsonNode allowed = create("2026-03-09T00:35:00"); // 기기 시계 오차 5분
+        assertEquals("SUCCESS", allowed.path("code").asText());
         assertEquals("INVALID_INPUT", create("2026-03-09T00:35:01").path("code").asText());
         mvc.perform(post("/api/v1/sessions").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sceneId\":" + scene + ",\"petIds\":[" + pet + "],\"mode\":\"UPLOAD\",\"startedAt\":\"2026-03-10T00:00:00\"}"))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
-        assertEquals(1, send(get("/api/v1/sessions"), null).at("/data/totalElements").asInt()); // 거부된 요청은 저장하지 않는다
+        // 업로드를 시작한 세션만 목록에 나오므로 마지막으로 만든 번호로 확인한다
+        assertEquals(allowed.at("/data/sessionId").asLong(), jdbc.queryForObject("select max(id) from sessions", Long.class)); // 거부된 요청은 저장하지 않는다
     }
 
     @Test

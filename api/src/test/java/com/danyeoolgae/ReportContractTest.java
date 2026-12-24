@@ -100,7 +100,8 @@ class ReportContractTest {
             analyzed("2026-03-04T12:00:00", "러그", 600),   // 안정 3회 연속 → EXTEND
             analyzed("2026-03-10T10:00:00", "러그", 200, "소파", 400), // 본인 기준선
             analyzed("2026-03-11T10:00:00"),               // UNKNOWN
-            create("2026-03-12T10:00:00")};                // 분석 전
+            create("2026-03-12T10:00:00")};                // 분석 전. 올리는 중
+        send(post("/api/v1/sessions/" + ids[5] + "/upload"), "{\"contentType\":\"video/mp4\",\"sizeBytes\":1000}");
     }
 
     private static final String ZERO_METRICS = "{\"calmAfterSec\":0,\"anxietyOnsetSec\":null,\"doorZoneRatio\":0.0,\"pacingScore\":0.0}";
@@ -161,6 +162,21 @@ class ReportContractTest {
         assertData(url + "&unit=DAY", "{\"points\":[{\"date\":\"2026-03-03\",\"sessions\":1" + tail + "0,\"stableRatio\":1.0},"
             + "{\"date\":\"2026-03-04\",\"sessions\":2" + tail + "0,\"stableRatio\":1.0},"
             + "{\"date\":\"2026-03-10\",\"sessions\":1" + tail + "20,\"stableRatio\":1.0}]}");
+    }
+
+    @Test
+    void Z004_placesAreRankedWithRatioPerPeriod() throws Exception {
+        seed("rc-places@example.com");
+        String url = "/api/v1/pets/" + pet + "/places?from=2026-03-01&to=2026-03-31";
+        assertData(url, "{\"places\":[{\"zone\":\"러그\",\"seconds\":2000,\"ratio\":0.83,\"points\":["
+            + "{\"date\":\"2026-03-02\",\"seconds\":1800,\"ratio\":1.0},{\"date\":\"2026-03-09\",\"seconds\":200,\"ratio\":0.33}]},"
+            + "{\"zone\":\"소파\",\"seconds\":400,\"ratio\":0.17,\"points\":["
+            + "{\"date\":\"2026-03-02\",\"seconds\":0,\"ratio\":0.0},{\"date\":\"2026-03-09\",\"seconds\":400,\"ratio\":0.67}]}]}");
+        assertData("/api/v1/pets/" + pet + "/places?from=2026-04-01&to=2026-04-30", "{\"places\":[]}");
+        assertEquals("INVALID_RANGE", send(get(url + "&unit=MONTH"), null).path("code").asText());
+        long mine = pet;
+        signUp("rc-places-other@example.com");
+        assertEquals("PET_NOT_FOUND", send(get("/api/v1/pets/" + mine + "/places?from=2026-03-01&to=2026-03-31"), null).path("code").asText());
     }
 
     @Test

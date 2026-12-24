@@ -22,7 +22,9 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
     @Query("select s from Session s where s.id = :id and s.householdId = :hid")
     Optional<Session> lock(@Param("id") Long id, @Param("hid") Long hid);
 
+    /** 업로드를 시작하지 않았거나 취소한 세션은 빼고 보여 준다. */
     @Query("select s from Session s where s.householdId = :hid"
+        + " and not (s.status = com.danyeoolgae.entity.SessionStatus.PLANNED and s.uploadId is null)"
         + " and (:status is null or s.status = :status)"
         + " and (:petId is null or exists (select 1 from SessionPet sp where sp.sessionId = s.id and sp.petId = :petId))"
         + " order by s.startedAt desc, s.id desc")

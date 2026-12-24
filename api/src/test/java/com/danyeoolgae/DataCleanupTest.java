@@ -131,6 +131,30 @@ class DataCleanupTest {
     }
 
     @Test
+    void S003_cancelledSessionIsHiddenAndLaterDeleted() throws Exception {
+        Home h = home("dc-cancel@example.com");
+        long done = uploaded(h);
+        long[] planned = new long[3];
+        for (int i = 0; i < 3; i++) {
+            planned[i] = send(h.token, post("/api/v1/sessions"), Map.of("sceneId", h.scene, "petIds", List.of(h.pet), "mode", "UPLOAD")).data().path("sessionId").asLong();
+            send(h.token, post("/api/v1/sessions/" + planned[i] + "/upload"), Map.of("contentType", "video/mp4", "sizeBytes", 5));
+        }
+        assertEquals(200, send(h.token, delete("/api/v1/sessions/" + planned[0] + "/upload"), null).status);
+        JsonNode list = send(h.token, get("/api/v1/sessions"), null).data();
+        assertEquals(3, list.path("totalElements").asInt()); // 취소한 것만 빠지고 올리는 중인 것은 보인다
+        assertFalse(list.path("items").findValuesAsText("sessionId").contains(String.valueOf(planned[0])));
+
+        age("sessions", "created_at", planned[0], 5);
+        age("sessions", "created_at", planned[1], 5);
+        age("sessions", "created_at", planned[2], 3);
+        age("sessions", "created_at", done, 5);
+        cleanup.run();
+        assertEquals(0, count("select count(*) from sessions where id in (?, ?)", planned[0], planned[1]));
+        assertEquals(2, count("select count(*) from sessions where id in (?, ?)", planned[2], done));
+        assertEquals(404, send(h.token, get("/api/v1/sessions/" + planned[1]), null).status);
+    }
+
+    @Test
     void S008_failedDeletionIsRetried() throws Exception {
         Home h = home("dc2@example.com");
         long broken = analyzed(h), fine = analyzed(h);

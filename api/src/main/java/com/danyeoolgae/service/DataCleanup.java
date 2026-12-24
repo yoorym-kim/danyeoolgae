@@ -22,6 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class DataCleanup {
     /** 탈퇴한 뒤 계정 정보까지 지우는 데 걸리는 기간. */
     public static final int ACCOUNT_DAYS = 30;
+    /** 올리지 않은 세션을 남겨 두는 기간. 버킷 수명주기 규칙(aws.yml)이 올리다 만 파트를 3일 뒤에 지우므로, 그보다 길게 둔다. */
+    static final int UNSTARTED_DAYS = 4;
     private static final Logger log = LoggerFactory.getLogger(DataCleanup.class);
 
     /** 가구에 속한 행. 외래 키가 가리키는 쪽을 나중에 지운다. */
@@ -65,11 +67,25 @@ public class DataCleanup {
         // PLANNED는 완성된 파일이 없다. 올리다 만 파트는 버킷 수명주기 규칙이 지운다
         jdbc.queryForList("select id from sessions where files_deleted_at is null and object_key is not null and status <> 'PLANNED' and created_at <= ?",
             Long.class, Timestamp.valueOf(now.minusDays(videoDays))).forEach(id -> deleteSessionFiles(id, now));
+        deleteUnstarted(now);
         jdbc.queryForList("select id from households where deleted_at is not null", Long.class).forEach(this::deleteHouseholdFiles);
         jdbc.queryForList("select id from households where deleted_at <= ?", Long.class, Timestamp.valueOf(now.minusDays(ACCOUNT_DAYS)))
             .forEach(this::purge);
         // 바꾼 토큰은 다시 쓰이는지 보려고 만료될 때까지 남겨 둔다
         attempt("만료된 토큰", () -> jdbc.update("delete from refresh_tokens where expires_at < ?", Timestamp.valueOf(LocalDateTime.now())));
+    }
+
+    /** 취소했거나 끝까지 올리지 않은 세션. 분석한 적이 없어 딸린 행은 아이 목록뿐이다. */
+    private void deleteUnstarted(LocalDateTime now) {
+        attempt("올리지 않은 세션", () -> tx.executeWithoutResult(t -> {
+            // 지우는 사이에 업로드가 끝나지 않도록 행을 잠근다. 탈퇴한 가구의 것은 purge가 지운다
+            for (Long id : jdbc.queryForList("select id from sessions where status = 'PLANNED' and created_at <= ?"
+                    + " and household_id in (select id from households where deleted_at is null) for update",
+                Long.class, Timestamp.valueOf(now.minusDays(UNSTARTED_DAYS)))) {
+                jdbc.update("delete from session_pets where session_id = ?", id);
+                jdbc.update("delete from sessions where id = ?", id);
+            }
+        }));
     }
 
     /** 탈퇴한 가구의 파일을 모두 지운다. 실패한 것은 다음 주기에 다시 시도한다. */
