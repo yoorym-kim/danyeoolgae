@@ -25,15 +25,18 @@ class ApiClient:
         self.sleep = sleep
 
     def _post(self, session_id: int, path: str, timeout: int, **kwargs):
+        return self._send("post", self._url(session_id, path), f"세션 {session_id} {path}", timeout, **kwargs)
+
+    def _send(self, method: str, url: str, what: str, timeout: int, **kwargs):
         for wait in (*RETRY_WAITS, None):
             try:
-                res = self.http.post(self._url(session_id, path), headers=self.headers, timeout=timeout, **kwargs)
+                res = getattr(self.http, method)(url, headers=self.headers, timeout=timeout, **kwargs)
                 res.raise_for_status()
                 return res
             except requests.RequestException as e:
                 if wait is None or not _temporary(e):
                     raise
-                log.warning("세션 %s %s 전송 실패, %s초 뒤 다시 보냄: %s", session_id, path, wait, type(e).__name__)
+                log.warning("%s 전송 실패, %s초 뒤 다시 보냄: %s", what, wait, type(e).__name__)
                 self.sleep(wait)
 
     def _url(self, session_id: int, path: str) -> str:
@@ -59,3 +62,19 @@ class ApiClient:
 
     def failure(self, session_id: int, reason: str, attempt: int) -> None:
         self._post(session_id, "analysis-failure", 30, json={"reason": reason[:500], "attempt": attempt})
+
+    def _zones(self, method: str, suggestion_id: int, path: str = "", **kwargs):
+        return self._send(method, f"{self.base}/api/v1/internal/zone-suggestions/{suggestion_id}{path}", f"구역 제안 {suggestion_id}", 30, **kwargs)
+
+    def zone_image(self, suggestion_id: int) -> bytes:
+        """구역을 찾을 화면. 저장소 주소에는 워커 토큰을 보내지 않는다."""
+        url = self._zones("get", suggestion_id).json()["data"]["imageUrl"]
+        res = self.http.get(url if url.startswith("http") else self.base + url, timeout=30)  # 로컬 저장소는 경로만 준다
+        res.raise_for_status()
+        return res.content
+
+    def zones(self, suggestion_id: int, zones: list[dict]) -> None:
+        self._zones("post", suggestion_id, "/result", json={"zones": zones})
+
+    def zones_failed(self, suggestion_id: int) -> None:
+        self._zones("post", suggestion_id, "/failure")
