@@ -66,6 +66,33 @@ public final class Evidence {
         return out;
     }
 
+    /** 안 보인 구간과 바로 앞에 있던 구역. 구역 밖이었으면 zone이 null이다. */
+    public record Unseen(int startSec, int endSec, String zone) {}
+
+    /** 이보다 짧게 안 보인 것은 잠깐 놓친 것으로 보고 적지 않는다(제안값). */
+    static final int MIN_UNSEEN_SEC = 10;
+
+    /**
+     * 보이던 아이가 사라지면 다시 보일 때까지(끝까지 안 보이면 영상이 끝날 때까지) 마지막으로 보인 곳에 있었다고 추정한다.
+     * 한 번도 보이기 전은 알 수 없으므로 넣지 않는다. 확인한 사실이 아니라서 지표, 등급, 알림에는 쓰지 않는다.
+     */
+    public static List<Unseen> unseen(JsonNode result, int durationSec) {
+        List<Unseen> out = new ArrayList<>();
+        String zone = null;
+        int seenUntil = -1;
+        for (JsonNode e : MetricsCalculator.eventsOfPrimary(result.path("events"))) {
+            if (!state(e)) continue;
+            int start = e.path("startSec").asInt(), end = e.path("endSec").asInt();
+            if (seenUntil >= 0 && start - seenUntil >= MIN_UNSEEN_SEC) out.add(new Unseen(seenUntil, start, zone));
+            if (end >= seenUntil) {
+                seenUntil = end;
+                zone = e.path("zone").asText(null);
+            }
+        }
+        if (seenUntil >= 0 && durationSec - seenUntil >= MIN_UNSEEN_SEC) out.add(new Unseen(seenUntil, durationSec, zone));
+        return out;
+    }
+
     private static void add(Map<JsonNode, Set<String>> picked, JsonNode e, String reason) {
         picked.computeIfAbsent(e, k -> new LinkedHashSet<>()).add(reason);
     }

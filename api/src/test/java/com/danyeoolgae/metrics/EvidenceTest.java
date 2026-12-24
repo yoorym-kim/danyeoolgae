@@ -68,4 +68,21 @@ class EvidenceTest {
         assertEquals(List.of(new Evidence.Span("REST", 0, 60), new Evidence.Span("PACING", 60, 90),
             new Evidence.Span("WAIT", 90, 120), new Evidence.Span("REST", 200, 220)), Evidence.timeline(r));
     }
+
+    @Test
+    void R009_unseenTimeKeepsTheLastPlace() throws Exception {
+        JsonNode r = result(String.join(",",
+            state(1, "WALKING", 30, 100, "거실"), state(1, "STANDING", 100, 200, "현관"), // 0~30은 아직 보인 적이 없다
+            state(1, "LYING", 500, 600, null), state(1, "LYING", 609, 700, null), // 9초는 잠깐 놓친 것
+            state(2, "WALKING", 200, 500, "주방"))); // 다른 개체는 상관없다
+        assertEquals(List.of(new Evidence.Unseen(200, 500, "현관"), new Evidence.Unseen(700, 1800, null)), Evidence.unseen(r, 1800));
+        assertTrue(Evidence.unseen(result(""), 1800).isEmpty());
+        assertTrue(Evidence.unseen(result(state(1, "LYING", 0, 1795, "거실")), 1800).isEmpty());
+    }
+
+    @Test
+    void R009_overlappingEventsAreNotUnseenAndTheLaterEndWins() throws Exception {
+        JsonNode r = result(String.join(",", state(1, "LYING", 0, 300, "거실"), state(1, "WALKING", 50, 60, "현관")));
+        assertEquals(List.of(new Evidence.Unseen(300, 600, "거실")), Evidence.unseen(r, 600));
+    }
 }
