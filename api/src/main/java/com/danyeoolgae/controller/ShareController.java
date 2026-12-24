@@ -1,7 +1,12 @@
 package com.danyeoolgae.controller;
 
+import com.danyeoolgae.entity.Session;
+import com.danyeoolgae.entity.SessionMetrics;
+import com.danyeoolgae.entity.SessionStatus;
 import com.danyeoolgae.entity.ShareLink;
 import com.danyeoolgae.entity.ShareReport;
+import com.danyeoolgae.repository.SessionMetricsRepository;
+import com.danyeoolgae.repository.SessionRepository;
 import com.danyeoolgae.repository.ShareLinkRepository;
 import com.danyeoolgae.repository.ShareReportRepository;
 
@@ -9,6 +14,7 @@ import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.service.ProgressService;
+import com.danyeoolgae.service.SessionReportService;
 import com.danyeoolgae.entity.Pet;
 import com.danyeoolgae.repository.PetRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -31,6 +37,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -47,11 +54,14 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 public class ShareController {
     static final int MAX_RANGE_DAYS = 84; // 12주
-    static final String DISCLAIMER = "기록과 참고 자료이며 전문가 상담을 권고합니다";
+    static final String DISCLAIMER = SessionReportService.DISCLAIMER;
 
     private final ShareReportRepository reports;
     private final ShareLinkRepository links;
     private final PetRepository pets;
+    private final SessionRepository sessions;
+    private final SessionMetricsRepository metrics;
+    private final SessionReportService sessionReports;
     private final ProgressService progress;
     private final CurrentHousehold household;
     private final ObjectMapper om;
@@ -60,7 +70,11 @@ public class ShareController {
 
     public ShareController(ShareReportRepository reports, ShareLinkRepository links, PetRepository pets,
                            ProgressService progress, CurrentHousehold household,
-                           ObjectMapper om, @Value("${app.public-url}") String publicUrl) {
+                           ObjectMapper om, @Value("${app.public-url}") String publicUrl,
+                           SessionRepository sessions, SessionMetricsRepository metrics, SessionReportService sessionReports) {
+        this.sessions = sessions;
+        this.metrics = metrics;
+        this.sessionReports = sessionReports;
         this.reports = reports;
         this.links = links;
         this.pets = pets;
@@ -92,9 +106,19 @@ public class ShareController {
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "마지막 열람 시각. " + UTC) LocalDateTime lastAccessedAt) {}
     public record SharedPet(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"DOG"}) String species) {}
     public record Period(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate from, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate to) {}
+    public record CreateSessionLink(@NotNull Long petId, @NotNull @Min(1) @Max(30) Integer expiresInDays) {}
+    /** 외출 하나의 리포트. 영상과 캡처는 넣지 않는다. */
+    public record SharedOuting(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "한국 시각, 시간대 없음") LocalDateTime startedAt,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndex, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learning,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer calmAfterSec, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyOnsetSec,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionReportService.ReportCharts charts,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "바로 앞 외출과의 불안지수 차이") Integer anxietyIndexDelta,
+                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SessionReportService.Recommendation> recommendations) {}
     /** 로그인 없이 보는 응답. 반려동물·가구·사용자 식별자를 넣지 않는다. */
     public record SharedView(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) SharedPet pet, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Period period, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProgressService.ProgressPoint> trend,
-                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer) {}
+                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Object> clips, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer,
+                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "외출 하나를 공유한 링크일 때만. 이때 trend는 비어 있다") SharedOuting outing) {}
 
     @PostMapping("/pets/{petId}/reports")
     @ResponseStatus(HttpStatus.CREATED)
@@ -144,20 +168,60 @@ public class ShareController {
                                                        @Valid @RequestBody CreateLink r) {
         household.requireOwner(userId);
         ShareReport s = reportOf(id, household.idOf(userId));
-        byte[] raw = new byte[32];
-        random.nextBytes(raw);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        String token = newToken();
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         ShareLink l = links.save(new ShareLink(s.getId(), hash(token), r.scope(), now.plusDays(r.expiresInDays()), now));
-        return ApiResponse.ok(new ShareLinkCreated(l.getId(), publicUrl + "/share/" + token, l.getExpiresAt()));
+        return ApiResponse.ok(issued(l, token));
+    }
+
+    /** E002 외출 하나의 리포트를 여는 링크. 여는 사람은 그때의 리포트를 본다. */
+    @PostMapping("/sessions/{id}/share-links")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public ApiResponse<ShareLinkCreated> createSessionLink(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+                                                           @Valid @RequestBody CreateSessionLink r) {
+        household.requireOwner(userId);
+        sessionOf(id, household.idOf(userId));
+        metricsOf(id, r.petId()).orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "INVALID_SESSION_STATE", "리포트가 나온 외출만 공유할 수 있습니다."));
+        String token = newToken();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        return ApiResponse.ok(issued(links.save(ShareLink.ofSession(id, r.petId(), hash(token), now.plusDays(r.expiresInDays()), now)), token));
+    }
+
+    @GetMapping("/sessions/{id}/share-links")
+    public ApiResponse<List<ShareLinkItem>> listSessionLinks(@AuthenticationPrincipal Long userId, @PathVariable Long id, @RequestParam Long petId) {
+        sessionOf(id, household.idOf(userId));
+        return ApiResponse.ok(links.findBySessionIdAndPetIdOrderByIdDesc(id, petId).stream().map(ShareController::item).toList());
+    }
+
+    private String newToken() {
+        byte[] raw = new byte[32];
+        random.nextBytes(raw);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+    }
+
+    private ShareLinkCreated issued(ShareLink l, String token) {
+        return new ShareLinkCreated(l.getId(), publicUrl + "/share/" + token, l.getExpiresAt());
+    }
+
+    private static ShareLinkItem item(ShareLink l) {
+        return new ShareLinkItem(l.getId(), l.getScope(), l.getExpiresAt(), l.getRevokedAt(), l.getAccessCount(), l.getLastAccessedAt());
+    }
+
+    private Session sessionOf(Long id, Long hid) {
+        return sessions.findByIdAndHouseholdId(id, hid)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
+    }
+
+    private Optional<SessionMetrics> metricsOf(Long sessionId, Long petId) {
+        return metrics.findBySessionId(sessionId).stream().filter(m -> m.getPetId().equals(petId)).findFirst();
     }
 
     @GetMapping("/reports/{id}/share-links")
     public ApiResponse<List<ShareLinkItem>> listLinks(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         ShareReport s = reportOf(id, household.idOf(userId));
         return ApiResponse.ok(links.findByReportIdOrderByIdDesc(s.getId()).stream()
-            .map(l -> new ShareLinkItem(l.getId(), l.getScope(), l.getExpiresAt(), l.getRevokedAt(), l.getAccessCount(), l.getLastAccessedAt()))
-            .toList());
+            .map(ShareController::item).toList());
     }
 
     @DeleteMapping("/share-links/{linkId}")
@@ -166,7 +230,8 @@ public class ShareController {
         household.requireOwner(userId);
         Long hid = household.idOf(userId);
         ShareLink l = links.findById(linkId).orElseThrow(() -> notFound());
-        reportOf(l.getReportId(), hid); // 다른 가구의 링크는 존재하지 않는 것처럼 404
+        if (l.getReportId() == null) sessionOf(l.getSessionId(), hid);
+        else reportOf(l.getReportId(), hid); // 다른 가구의 링크는 존재하지 않는 것처럼 404
         l.revoke(LocalDateTime.now(ZoneOffset.UTC));
         return ApiResponse.ok(null);
     }
@@ -181,10 +246,24 @@ public class ShareController {
         if (l.getRevokedAt() != null) throw new ApiException(HttpStatus.GONE, "LINK_REVOKED", "폐기된 링크입니다.");
         if (!l.getExpiresAt().isAfter(now)) throw new ApiException(HttpStatus.GONE, "LINK_EXPIRED", "만료된 링크입니다.");
         l.recordAccess(now);
+        if (l.getReportId() == null) return ApiResponse.ok(outing(l));
         ShareReport s = reports.findById(l.getReportId()).orElseThrow();
         Pet pet = pets.findById(s.getPetId()).orElseThrow();
         return ApiResponse.ok(new SharedView(new SharedPet(pet.getName(), pet.getSpecies()), new Period(s.getFromDate(), s.getToDate()),
-            trendOf(s), List.of(), DISCLAIMER)); // 대표 클립은 클립 생성 기능 이후에 채운다
+            trendOf(s), List.of(), DISCLAIMER, null)); // 대표 클립은 클립 생성 기능 이후에 채운다
+    }
+
+    private SharedView outing(ShareLink l) {
+        Session s = sessions.findById(l.getSessionId()).orElseThrow();
+        // 다시 분석하거나 아이를 다시 지정하는 동안에는 보여 줄 리포트가 없다
+        SessionMetrics m = (s.getStatus() == SessionStatus.ANALYZED ? metricsOf(s.getId(), l.getPetId()) : Optional.<SessionMetrics>empty())
+            .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "REPORT_NOT_READY", "리포트를 다시 만들고 있습니다."));
+        SessionReportService.SessionReport r = sessionReports.of(s, m);
+        Pet pet = pets.findById(l.getPetId()).orElseThrow();
+        LocalDate day = s.getStartedAt().toLocalDate();
+        return new SharedView(new SharedPet(pet.getName(), pet.getSpecies()), new Period(day, day), List.of(), List.of(), DISCLAIMER,
+            new SharedOuting(s.getStartedAt(), r.grade(), r.anxietyIndex(), r.learning(), m.getCalmAfterSec(), m.getAnxietyOnsetSec(),
+                r.charts(), r.comparison().anxietyIndexDelta(), r.recommendations()));
     }
 
     private List<ProgressService.ProgressPoint> trendOf(ShareReport s) {

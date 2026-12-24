@@ -5,6 +5,7 @@ import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.repository.PetRepository;
 import com.danyeoolgae.service.CurrentHousehold;
+import com.danyeoolgae.service.SessionReportService;
 import com.danyeoolgae.service.SuggestionService;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -13,6 +14,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +44,7 @@ public class SuggestionController {
     public record OutingSuggestion(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"KEEP", "EXTEND", "STEP_BACK"}) String type,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "제안하는 외출 시간(분)") int plannedMinutes,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String reason,
+                                   @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "다음 외출에서 해 볼 일. 차례대로") List<String> steps,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer) {}
 
     public record TrainingRuleRequest(@NotNull @Min(1) @Max(10) Integer consecutiveSuccess,
@@ -56,7 +59,7 @@ public class SuggestionController {
         find(userId, petId);
         SuggestionService.Suggestion s = suggestions.next(petId).orElseThrow(() ->
             new ApiException(HttpStatus.CONFLICT, "LEARNING_PERIOD", "점수가 있는 기록이 3개 쌓이면 제안을 드려요."));
-        return ApiResponse.ok(new OutingSuggestion(s.type(), s.minutes(), s.text(), ReportController.DISCLAIMER));
+        return ApiResponse.ok(new OutingSuggestion(s.type(), s.minutes(), s.text(), s.steps(), SessionReportService.DISCLAIMER));
     }
 
     @GetMapping("/training-rule")

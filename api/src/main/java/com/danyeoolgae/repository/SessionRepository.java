@@ -5,6 +5,7 @@ import com.danyeoolgae.entity.SessionPet;
 import com.danyeoolgae.entity.Session;
 import com.danyeoolgae.entity.SessionStatus;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -27,7 +28,9 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
         + " and not (s.status = com.danyeoolgae.entity.SessionStatus.PLANNED and s.uploadId is null)"
         + " and (:status is null or s.status = :status)"
         + " and (:petId is null or exists (select 1 from SessionPet sp where sp.sessionId = s.id and sp.petId = :petId))"
+        + " and s.startedAt >= :from and s.startedAt < :to"
         + " order by s.startedAt desc, s.id desc")
     Page<Session> search(@Param("hid") Long hid, @Param("status") SessionStatus status,
-                         @Param("petId") Long petId, Pageable pageable);
+                         @Param("petId") Long petId, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+                         Pageable pageable);
 }

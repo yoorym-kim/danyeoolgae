@@ -113,7 +113,7 @@ class ShareContractTest {
         String owner = token;
         token = null;
         assertEquals(expected("{\"pet\":{\"name\":\"보리\",\"species\":\"DOG\"},\"period\":{\"from\":\"2026-03-01\",\"to\":\"2026-03-09\"},"
-            + "\"trend\":" + TREND + ",\"clips\":[],\"disclaimer\":\"" + DISCLAIMER + "\"}"), send(get("/api/v1/share/" + share), null));
+            + "\"trend\":" + TREND + ",\"clips\":[],\"disclaimer\":\"" + DISCLAIMER + "\",\"outing\":null}"), send(get("/api/v1/share/" + share), null));
         token = owner;
         send(delete("/api/v1/share-links/" + linkId), null);
         links = send(get("/api/v1/reports/" + report + "/share-links"), null);
@@ -140,7 +140,7 @@ class ShareContractTest {
         assertFields(schemas, "TrendReport", "reportId,petId,fromDate,toDate,sessionCount,trend,clips,disclaimer");
         assertFields(schemas, "ShareLinkCreated", "linkId,url,expiresAt");
         assertFields(schemas, "ShareLinkItem", "linkId,scope,expiresAt,revokedAt,accessCount,lastAccessedAt");
-        assertFields(schemas, "SharedView", "pet,period,trend,clips,disclaimer");
+        assertFields(schemas, "SharedView", "pet,period,trend,clips,disclaimer,outing");
         assertFields(schemas, "SharedPet", "name,species");
         assertFields(schemas, "Period", "from,to");
         for (String view : new String[] {"TrendReport", "SharedView"}) {

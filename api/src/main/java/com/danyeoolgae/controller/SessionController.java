@@ -14,6 +14,7 @@ import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.service.EventStream;
+import com.danyeoolgae.service.MetricsService;
 import com.danyeoolgae.service.SessionEventService;
 import com.danyeoolgae.service.TrackService;
 import com.danyeoolgae.service.ZoneService;
@@ -32,6 +33,7 @@ import com.danyeoolgae.config.TimeConfig;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.OptBoolean;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -41,6 +43,7 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,15 +62,18 @@ public class SessionController {
     private final Clock clock;
     private final TrackService trackService;
     private final ZoneService zones;
+    private final MetricsService metricsService;
     private final OutboxRepository outbox;
     private final ApplicationEventPublisher events;
+    private static final LocalDate EARLIEST = LocalDate.of(1970, 1, 1), LATEST = LocalDate.of(9998, 12, 31);
     static final int CLOCK_SKEW_MINUTES = 5; // 기기 시계 오차 허용
     static final String STARTED_AT = "세션 시작 시각. 한국 시각 기준, 시간대 없음(yyyy-MM-ddTHH:mm:ss, 소수 초가 붙을 수 있음)";
 
     public SessionController(SessionRepository sessions, SessionPetRepository sessionPets, SceneRepository scenes,
                              PetRepository pets, CurrentHousehold household, SessionEventService eventService,
                              SessionMetricsRepository metrics, Clock clock, TrackService trackService, ZoneService zones,
-                             OutboxRepository outbox, ApplicationEventPublisher events) {
+                             OutboxRepository outbox, ApplicationEventPublisher events, MetricsService metricsService) {
+        this.metricsService = metricsService;
         this.outbox = outbox;
         this.events = events;
         this.zones = zones;
@@ -87,7 +93,11 @@ public class SessionController {
                                 @Schema(description = STARTED_AT + ". 생략하면 현재 시각")
                                 @JsonFormat(lenient = OptBoolean.FALSE) LocalDateTime startedAt,
                                 @Schema(description = "이 영상 화면에 맞춰 정한 구역. 분석에 이 값을 쓰고, 다음에 다시 쓰도록 장면에도 저장한다. 빈 목록이면 구역 없이 분석하고 장면은 그대로 둔다. 생략하면 장면의 구역을 쓴다")
-                                @Valid @Size(max = 20) List<ZoneService.ZoneIn> zones) {} // Z를 버리지 않고 거부
+                                @Valid @Size(max = 20) List<ZoneService.ZoneIn> zones,
+                                @Schema(description = "false면 zones를 이 외출에만 쓰고 장면의 구역은 바꾸지 않는다. 생략하면 true") Boolean saveZones) {} // Z를 버리지 않고 거부
+    public record ChangeStart(@NotNull @Schema(description = STARTED_AT) @JsonFormat(lenient = OptBoolean.FALSE) LocalDateTime startedAt) {}
+    public record Started(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = STARTED_AT) LocalDateTime startedAt,
+                          @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "외출의 순서가 바뀌어 점수를 다시 계산했다") boolean rescored) {}
     public record SessionCreated(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status) {}
     public record SessionDetail(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double progress,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String mode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String modelVersion,
@@ -100,7 +110,8 @@ public class SessionController {
     public record Item(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Long> petIds, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SessionStatus status,
                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade,
                        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = STARTED_AT) LocalDateTime startedAt,
-                       @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean needsAssignment, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PetGrade> petGrades) {}
+                       @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean needsAssignment, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PetGrade> petGrades,
+                       @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "영상 길이(초). 분석이 끝나야 안다") Integer durationSec) {}
     public record PageDto(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Item> items, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int page, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long totalElements) {}
 
     @PostMapping
@@ -112,9 +123,7 @@ public class SessionController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "현재는 UPLOAD 모드만 지원합니다(LIVE는 준비 중).");
         }
         LocalDateTime now = LocalDateTime.now(clock.withZone(TimeConfig.KOREA));
-        if (r.startedAt() != null && r.startedAt().isAfter(now.plusMinutes(CLOCK_SKEW_MINUTES))) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "시작 시각은 미래일 수 없습니다.");
-        }
+        if (r.startedAt() != null) requirePast(r.startedAt(), now);
         scenes.findByIdAndHouseholdId(r.sceneId(), hid)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SCENE_NOT_FOUND", "장면을 찾을 수 없습니다."));
         for (Long petId : r.petIds()) {
@@ -124,7 +133,7 @@ public class SessionController {
         Session s = new Session(hid, r.sceneId(), r.mode(), r.plannedMinutes(), r.startedAt() != null ? r.startedAt() : now, now);
         if (r.zones() != null) {
             s.setZonesJson(zones.snapshot(r.zones()));
-            if (!r.zones().isEmpty()) zones.replace(r.sceneId(), r.zones());
+            if (!r.zones().isEmpty() && !Boolean.FALSE.equals(r.saveZones())) zones.replace(r.sceneId(), r.zones());
         }
         sessions.save(s);
         r.petIds().stream().distinct().forEach(id -> sessionPets.save(new SessionPet(s.getId(), id)));
@@ -141,6 +150,28 @@ public class SessionController {
             && trackService.withTracks(List.of(id)).contains(id);
         return ApiResponse.ok(new SessionDetail(s.getId(), s.getStatus(), s.getProgress(), s.getMode(), s.getModelVersion(), s.getStartedAt(),
             needsAssignment, petIds, petGrades(rows)));
+    }
+
+    /** S002 시작 시각을 고친다. 파일 정보로 추정한 값이 틀릴 수 있어서다. 외출의 순서가 바뀌면 그 아이들의 점수를 새 순서로 다시 계산한다. */
+    @PatchMapping("/{id}")
+    @Transactional
+    public ApiResponse<Started> changeStart(@AuthenticationPrincipal Long userId, @PathVariable Long id, @Valid @RequestBody ChangeStart r) {
+        Session s = sessions.lock(id, household.idOf(userId))
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "세션을 찾을 수 없습니다."));
+        requirePast(r.startedAt(), LocalDateTime.now(clock.withZone(TimeConfig.KOREA)));
+        LocalDateTime before = s.getStartedAt();
+        s.changeStart(r.startedAt());
+        sessions.flush();
+        boolean rescored = false;
+        for (SessionMetrics m : metrics.findBySessionId(id)) rescored |= metricsService.reordered(m, before, r.startedAt());
+        events.publishEvent(EventStream.SessionChanged.of(s));
+        return ApiResponse.ok(new Started(id, s.getStartedAt(), rescored));
+    }
+
+    private static void requirePast(LocalDateTime startedAt, LocalDateTime now) {
+        if (startedAt.isAfter(now.plusMinutes(CLOCK_SKEW_MINUTES))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "시작 시각은 미래일 수 없습니다.");
+        }
     }
 
     /** S007 올려 둔 영상을 다시 분석한다. 끝나면 이전 결과를 바꾸고, 실패하면 이전 결과를 그대로 둔다. */
@@ -183,9 +214,12 @@ public class SessionController {
     public ApiResponse<PageDto> list(@AuthenticationPrincipal Long userId,
                                      @RequestParam(required = false) Long petId,
                                      @RequestParam(required = false) SessionStatus status,
+                                     @Parameter(description = "외출 시작일. 이날부터") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                     @Parameter(description = "외출 시작일. 이날까지") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                      @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "20") int size) {
-        Page<Session> p = sessions.search(household.idOf(userId), status, petId, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
+        Page<Session> p = sessions.search(household.idOf(userId), status, petId, (from == null ? EARLIEST : from).atStartOfDay(),
+            (to == null ? LATEST : to).plusDays(1).atStartOfDay(), PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
         List<Long> ids = p.getContent().stream().map(Session::getId).toList();
         Map<Long, List<Long>> petsBySession = sessionPets
             .findBySessionIdIn(ids).stream()
@@ -199,10 +233,12 @@ public class SessionController {
             .map(Session::getId).toList());
         List<Item> items = p.getContent().stream().map(s -> {
             List<Long> pets = petsBySession.getOrDefault(s.getId(), List.of());
-            List<PetGrade> grades = petGrades(metricsBySession.getOrDefault(s.getId(), List.of()));
+            List<SessionMetrics> rows = metricsBySession.getOrDefault(s.getId(), List.of());
+            List<PetGrade> grades = petGrades(rows);
             // 여러 마리 세션은 대표 등급이 없다. 아이별 등급은 petGrades
             String grade = pets.size() == 1 && !grades.isEmpty() ? grades.get(0).grade() : null;
-            return new Item(s.getId(), pets, s.getStatus(), grade, s.getStartedAt(), unassigned.contains(s.getId()), grades);
+            return new Item(s.getId(), pets, s.getStatus(), grade, s.getStartedAt(), unassigned.contains(s.getId()), grades,
+                rows.isEmpty() ? null : rows.get(0).getDurationSec());
         }).toList();
         return ApiResponse.ok(new PageDto(items, p.getNumber(), p.getTotalElements()));
     }

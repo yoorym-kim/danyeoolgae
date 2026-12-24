@@ -10,6 +10,7 @@ public class Scene {
     private Long id;
     private Long householdId;
     private String name;
+    private String imageKey;
     private LocalDateTime createdAt;
 
     protected Scene() {}
@@ -23,4 +24,7 @@ public class Scene {
     public Long getId() { return id; }
     public Long getHouseholdId() { return householdId; }
     public String getName() { return name; }
+    /** 구역을 그릴 때 쓴 화면. 없으면 null. */
+    public String getImageKey() { return imageKey; }
+    public void setImageKey(String imageKey) { this.imageKey = imageKey; }
 }

@@ -7,7 +7,7 @@ import com.danyeoolgae.repository.SessionPetRepository;
 import com.danyeoolgae.service.EvidenceService;
 import com.danyeoolgae.service.MetricsService;
 import com.danyeoolgae.service.NarrativeService;
-import com.danyeoolgae.service.SuggestionService;
+import com.danyeoolgae.service.SessionReportService;
 import com.danyeoolgae.entity.Pet;
 import com.danyeoolgae.repository.PetRepository;
 
@@ -17,13 +17,7 @@ import com.danyeoolgae.service.CurrentHousehold;
 import com.danyeoolgae.entity.Session;
 import com.danyeoolgae.repository.SessionRepository;
 import com.danyeoolgae.entity.SessionStatus;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -41,23 +35,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/sessions/{id}")
 public class ReportController {
-    static final String DISCLAIMER = "기록과 참고 자료이며 전문가 상담을 권고합니다";
-
     private final SessionRepository sessions;
     private final SessionPetRepository sessionPets;
     private final SessionMetricsRepository metrics;
     private final MetricsService metricsService;
     private final CurrentHousehold household;
-    private final ObjectMapper om;
     private final EvidenceService evidenceService;
     private final NarrativeService narratives;
     private final PetRepository pets;
-    private final SuggestionService suggestions;
+    private final SessionReportService reports;
 
     public ReportController(SessionRepository sessions, SessionMetricsRepository metrics, MetricsService metricsService,
-                            CurrentHousehold household, ObjectMapper om, SessionPetRepository sessionPets,
-                            EvidenceService evidenceService, NarrativeService narratives, PetRepository pets, SuggestionService suggestions) {
-        this.suggestions = suggestions;
+                            CurrentHousehold household, SessionPetRepository sessionPets,
+                            EvidenceService evidenceService, NarrativeService narratives, PetRepository pets, SessionReportService reports) {
+        this.reports = reports;
         this.narratives = narratives;
         this.pets = pets;
         this.evidenceService = evidenceService;
@@ -66,7 +57,6 @@ public class ReportController {
         this.metrics = metrics;
         this.metricsService = metricsService;
         this.household = household;
-        this.om = om;
     }
 
     public record SessionSummary(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learning,
@@ -74,27 +64,6 @@ public class ReportController {
     public record SummaryMetrics(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer calmAfterSec, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyOnsetSec,
                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Double doorZoneRatio, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Double pacingScore) {}
     public record SuggestionType(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"KEEP", "EXTEND", "STEP_BACK", "NONE"}) String type) {}
-    public record SessionReport(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long petId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndex, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learning,
-                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReportCharts charts, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Comparison comparison, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Recommendation> recommendations,
-                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String disclaimer) {}
-    public record ReportCharts(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<MetricBar> metrics, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ZoneStay> zoneStay,
-                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "지정한 구역 밖에 있었거나 화면에 안 보인 시간(초). 판단 불가면 null") Integer otherSec,
-                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "영상 길이(초)") int durationSec,
-                               @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "아이가 화면에 보인 시간(초). 예전 기록은 null") Integer visibleSec) {}
-    public record MetricBar(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"calmDelay", "onsetEarliness", "doorZoneRatio", "pacingScore"}) String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double value,
-                            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double baseline) {}
-    public record ZoneStay(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String zone, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int seconds) {}
-    public record Comparison(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long previousSessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndexDelta, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ZoneChange> changes,
-                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) PreviousSession previous) {}
-    /** 바로 앞 외출의 요약. startedAt은 한국 시각, 시간대 없음. */
-    public record PreviousSession(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long sessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime startedAt, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"STABLE", "MILD", "ANXIOUS", "UNKNOWN"}) String grade,
-                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int anxietyIndex, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int durationSec, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer calmAfterSec,
-                                  @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyOnsetSec) {}
-    public record ZoneChange(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String zone, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"체류 시간 증가", "체류 시간 감소"}) String note) {}
-    /** 제안하는 외출 시간. 제안할 수 없으면(NONE) plannedMinutes 필드 자체가 없다. */
-    public record Recommendation(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"KEEP", "EXTEND", "STEP_BACK", "NONE"}) String type, @JsonInclude(JsonInclude.Include.NON_NULL) Integer plannedMinutes,
-                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String text) {}
-
     @GetMapping("/summary")
     public ApiResponse<SessionSummary> summary(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                                @RequestParam(required = false) Long petId) {
@@ -102,23 +71,14 @@ public class ReportController {
         SessionMetrics m = l.metrics;
         SummaryMetrics met = new SummaryMetrics(m.getCalmAfterSec(), m.getAnxietyOnsetSec(), m.getDoorZoneRatio(), m.getPacingScore());
         return ApiResponse.ok(new SessionSummary(id, m.getPetId(), m.getGrade(), m.isLearning(), met, m.getAnxietyIndex(),
-            new SuggestionType(suggestion(l).type())));
+            new SuggestionType(reports.suggestion(l.session, m).type())));
     }
 
     @GetMapping("/report")
-    public ApiResponse<SessionReport> report(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+    public ApiResponse<SessionReportService.SessionReport> report(@AuthenticationPrincipal Long userId, @PathVariable Long id,
                                              @RequestParam(required = false) Long petId) {
         Loaded l = load(userId, id, petId);
-        SessionMetrics m = l.metrics;
-        List<SessionMetrics> prev = metrics.earlier(m.getPetId(), l.session.getStartedAt(), id);
-
-        Map<String, Integer> stay = metricsService.zoneStay(m);
-        List<ZoneStay> zoneStay = new ArrayList<>();
-        stay.forEach((zone, sec) -> zoneStay.add(new ZoneStay(zone, sec)));
-
-        return ApiResponse.ok(new SessionReport(id, m.getPetId(), m.getGrade(), m.getAnxietyIndex(), m.isLearning(),
-            new ReportCharts(metricBars(m), zoneStay, otherSec(m, stay), m.getDurationSec(), m.getVisibleSec()), comparison(m, stay, prev.isEmpty() ? null : prev.get(0)),
-            List.of(suggestion(l)), DISCLAIMER));
+        return ApiResponse.ok(reports.of(l.session, l.metrics));
     }
 
     /** R009 결과가 나온 영상 구간. */
@@ -148,66 +108,15 @@ public class ReportController {
                                                          @RequestParam(required = false) Long petId) {
         Loaded l = load(userId, id, petId);
         SessionMetrics m = l.metrics;
-        List<SessionMetrics> prev = metrics.earlier(m.getPetId(), l.session.getStartedAt(), id);
-        Map<String, Integer> stay = metricsService.zoneStay(m);
-        Comparison c = comparison(m, stay, prev.isEmpty() ? null : prev.get(0));
+        SessionReportService.SessionReport r = reports.of(l.session, m);
+        SessionReportService.Comparison c = r.comparison();
         Map<String, String> changes = new LinkedHashMap<>();
         c.changes().forEach(z -> changes.put(z.zone(), z.note()));
         String text = narratives.create(m, l.session.getHouseholdId(), new NarrativeService.Facts(
-            pets.findById(m.getPetId()).map(Pet::getName).orElseThrow(), stay,
+            pets.findById(m.getPetId()).map(Pet::getName).orElseThrow(), metricsService.zoneStay(m),
             c.previous() == null ? null : c.previous().anxietyIndex(), c.anxietyIndexDelta(), changes,
-            suggestion(l).text()));
+            r.recommendations().get(0).text()));
         return ApiResponse.ok(new SessionNarrative(true, text));
-    }
-
-    /** 구역이 겹치면 합이 영상 길이를 넘을 수 있어 0 밑으로 내려가지 않게 한다. */
-    private static Integer otherSec(SessionMetrics m, Map<String, Integer> stay) {
-        if ("UNKNOWN".equals(m.getGrade())) return null;
-        return Math.max(0, m.getDurationSec() - stay.values().stream().mapToInt(Integer::intValue).sum());
-    }
-
-    private List<MetricBar> metricBars(SessionMetrics m) {
-        Map<String, Map<String, Double>> base = baseline(m);
-        List<MetricBar> bars = new ArrayList<>();
-        bars.add(bar("calmDelay", m.toFeatures(Map.of()).calmDelay(), base));
-        bars.add(bar("onsetEarliness", m.toFeatures(Map.of()).onsetEarliness(), base));
-        bars.add(bar("doorZoneRatio", m.getDoorZoneRatio(), base));
-        bars.add(bar("pacingScore", m.getPacingScore(), base));
-        return bars;
-    }
-
-    private MetricBar bar(String name, double value, Map<String, Map<String, Double>> base) {
-        return new MetricBar(name, value, base == null ? null : base.get(name).get("mean"));
-    }
-
-    private Map<String, Map<String, Double>> baseline(SessionMetrics m) {
-        if (m.getBaselineJson() == null) return null;
-        try {
-            return om.readValue(m.getBaselineJson(), new TypeReference<Map<String, Map<String, Double>>>() {});
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private Comparison comparison(SessionMetrics m, Map<String, Integer> stay, SessionMetrics prev) {
-        if (prev == null) return new Comparison(null, null, List.of(), null);
-        Integer delta = m.getAnxietyIndex() == null ? null : m.getAnxietyIndex() - prev.getAnxietyIndex();
-        Map<String, Integer> before = metricsService.zoneStay(prev);
-        List<ZoneChange> changes = new ArrayList<>();
-        for (Map.Entry<String, Integer> e : stay.entrySet()) {
-            int was = before.getOrDefault(e.getKey(), 0), now = e.getValue();
-            if (Math.abs(now - was) >= 60 && Math.abs(now - was) >= 0.3 * Math.max(was, 1)) {
-                changes.add(new ZoneChange(e.getKey(), now > was ? "체류 시간 증가" : "체류 시간 감소"));
-            }
-        }
-        Session previousSession = sessions.findById(prev.getSessionId()).orElseThrow();
-        return new Comparison(prev.getSessionId(), delta, changes, new PreviousSession(prev.getSessionId(), previousSession.getStartedAt(),
-            prev.getGrade(), prev.getAnxietyIndex(), prev.getDurationSec(), prev.getCalmAfterSec(), prev.getAnxietyOnsetSec()));
-    }
-
-    private Recommendation suggestion(Loaded l) {
-        SuggestionService.Suggestion s = suggestions.after(l.metrics, l.session.getStartedAt());
-        return new Recommendation(s.type(), s.minutes(), s.text());
     }
 
     private record Loaded(Session session, SessionMetrics metrics) {}

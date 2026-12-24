@@ -31,6 +31,7 @@ public class DataCleanup {
     private static final List<String> HOUSEHOLD_ROWS = List.of(
         "delete from notifications where household_id = ?",
         "delete from share_links where report_id in (select id from share_reports where household_id = ?)",
+        "delete from share_links where session_id in (select id from sessions where household_id = ?)",
         "delete from share_reports where household_id = ?",
         "delete from track_assignments where session_id in (select id from sessions where household_id = ?)",
         "delete from session_metrics where session_id in (select id from sessions where household_id = ?)",
@@ -111,6 +112,11 @@ public class DataCleanup {
                 storage.deletePrefix("pets/" + id + "/");
                 jdbc.update("update pets set photo_key = null where id = ?", id);
             }));
+        jdbc.queryForList("select id from scenes where household_id = ? and image_key is not null", Long.class, householdId)
+            .forEach(id -> attempt("장면 사진 " + id, () -> {
+                storage.deletePrefix("scenes/" + id + "/");
+                jdbc.update("update scenes set image_key = null where id = ?", id);
+            }));
     }
 
     /** @param markAt null이면 지웠다고 기록하지 않아 다음 주기에 다시 지운다. */
@@ -124,7 +130,8 @@ public class DataCleanup {
     private void purge(Long householdId) {
         // 지우지 못한 파일이 있으면 어느 세션 것인지 잃지 않도록 행을 남겨 둔다
         Integer left = jdbc.queryForObject("select (select count(*) from sessions where household_id = ? and files_deleted_at is null)"
-            + " + (select count(*) from pets where household_id = ? and photo_key is not null)", Integer.class, householdId, householdId);
+            + " + (select count(*) from pets where household_id = ? and photo_key is not null)"
+            + " + (select count(*) from scenes where household_id = ? and image_key is not null)", Integer.class, householdId, householdId, householdId);
         if (left != null && left > 0) return;
         attempt("가구 " + householdId, () -> tx.executeWithoutResult(t -> {
             List<Long> users = jdbc.queryForList("select user_id from household_members where household_id = ?", Long.class, householdId);

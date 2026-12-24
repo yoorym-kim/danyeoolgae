@@ -8,12 +8,17 @@ import com.danyeoolgae.repository.ZoneRepository;
 import com.danyeoolgae.global.exception.ApiException;
 import com.danyeoolgae.global.response.ApiResponse;
 import com.danyeoolgae.service.CurrentHousehold;
+import com.danyeoolgae.service.ImageStore;
 import com.danyeoolgae.service.ZoneService;
 import com.danyeoolgae.service.ZoneService.ZoneIn;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.io.IOException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,8 +32,10 @@ public class SceneController {
     private final ZoneRepository zones;
     private final CurrentHousehold household;
     private final ZoneService zoneService;
+    private final ImageStore images;
 
-    public SceneController(SceneRepository scenes, ZoneRepository zones, CurrentHousehold household, ZoneService zoneService) {
+    public SceneController(SceneRepository scenes, ZoneRepository zones, CurrentHousehold household, ZoneService zoneService, ImageStore images) {
+        this.images = images;
         this.scenes = scenes;
         this.zones = zones;
         this.household = household;
@@ -37,7 +44,8 @@ public class SceneController {
 
     public record CreateScene(@NotBlank @Size(max = 20) String name) {}
     public record SceneDto(Long sceneId, String name) {}
-    public record SceneItem(Long sceneId, String name, long zoneCount) {}
+    public record SceneItem(Long sceneId, String name, long zoneCount,
+                            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "구역을 그릴 때 쓴 화면(1시간 유효). 없으면 null") String imageUrl) {}
     public record PutZones(@NotNull @Valid List<ZoneIn> zones) {}
     public record ZoneOut(Long zoneId, String name, String origin, List<List<Double>> polygon) {}
 
@@ -51,7 +59,7 @@ public class SceneController {
     @GetMapping
     public ApiResponse<List<SceneItem>> list(@AuthenticationPrincipal Long userId) {
         return ApiResponse.ok(scenes.findByHouseholdIdOrderByIdAsc(household.idOf(userId)).stream()
-            .map(s -> new SceneItem(s.getId(), s.getName(), zones.countBySceneId(s.getId()))).toList());
+            .map(this::toItem).toList());
     }
 
     @GetMapping("/{id}/zones")
@@ -68,6 +76,32 @@ public class SceneController {
         Scene s = find(userId, id);
         zoneService.replace(s.getId(), r.zones());
         return ApiResponse.ok(java.util.Map.of("sceneId", s.getId(), "zoneCount", r.zones().size()));
+    }
+
+    /** V001 구역을 그린 화면. 본문이 사진 파일 그대로다. 다시 올리면 바뀐다. */
+    @PutMapping(value = "/{id}/image", consumes = {"image/jpeg", "image/png", "image/webp"})
+    public ApiResponse<SceneItem> putImage(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+                                           @Parameter(hidden = true) HttpServletRequest request) throws IOException {
+        return ApiResponse.ok(changeImage(find(userId, id), images.save(prefix(id), request.getInputStream())));
+    }
+
+    @DeleteMapping("/{id}/image")
+    public ApiResponse<SceneItem> deleteImage(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        return ApiResponse.ok(changeImage(find(userId, id), null));
+    }
+
+    private SceneItem changeImage(Scene s, String key) {
+        String old = s.getImageKey();
+        s.setImageKey(key);
+        scenes.save(s);
+        images.remove(old);
+        return toItem(s);
+    }
+
+    private static String prefix(Long sceneId) { return "scenes/" + sceneId + "/"; }
+
+    private SceneItem toItem(Scene s) {
+        return new SceneItem(s.getId(), s.getName(), zones.countBySceneId(s.getId()), images.url(prefix(s.getId()), s.getImageKey()));
     }
 
     private ZoneOut toOut(Zone z) {

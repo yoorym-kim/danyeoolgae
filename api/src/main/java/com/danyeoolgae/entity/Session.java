@@ -45,6 +45,8 @@ public class Session {
         this.status = next;
     }
 
+    public void changeStart(LocalDateTime startedAt) { this.startedAt = startedAt; }
+
     public void startUpload(String objectKey, String uploadId, String contentType, long sizeBytes, int partSize, int totalParts) {
         this.objectKey = objectKey;
         this.uploadId = uploadId;
