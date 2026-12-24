@@ -62,6 +62,14 @@ public class ReportController {
         return ApiResponse.ok(evidenceService.of(l.session(), l.metrics()));
     }
 
+    /** R009 주요 장면 전체. 리포트에는 일부만 보여 준다. */
+    @GetMapping("/scenes")
+    public ApiResponse<EvidenceService.SessionScenes> scenes(@AuthenticationPrincipal Long userId, @PathVariable Long id,
+                                                             @RequestParam(required = false) Long petId) {
+        SessionReportService.Loaded l = load(userId, id, petId);
+        return ApiResponse.ok(evidenceService.scenes(l.session(), l.metrics()));
+    }
+
     /** available이 false면 새로 만들 수 없다(기능이 꺼졌거나 행동을 인식하지 못한 기록). text는 만들기 전에 null. */
     public record SessionNarrative(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean available,
                                    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String text) {}

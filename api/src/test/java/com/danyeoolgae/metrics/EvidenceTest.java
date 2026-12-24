@@ -41,6 +41,26 @@ class EvidenceTest {
     }
 
     @Test
+    void R009_scenesListEverythingWorthSeeing() throws Exception {
+        String abnormal = "{\"trackId\":1,\"type\":\"ABNORMAL\",\"startSec\":300,\"endSec\":305}";
+        JsonNode r = result(String.join(",", state(1, "WALKING", 0, 100, "거실"), state(1, "WALKING", 100, 110, "거실"),
+            state(1, "PACING", 110, 200, "현관"), state(1, "LYING", 200, 600, "러그"), abnormal,
+            state(1, "PACING", 600, 610, "거실"), state(1, "LYING", 610, 660, "러그")));
+        List<Evidence.Scene> all = Evidence.scenes(r, "DOG", 60);
+        // 근거도 불안 신호도 아닌 짧은 걷기(100~110)만 빠진다
+        assertEquals(List.of(0, 110, 200, 300, 600, 610), all.stream().map(Evidence.Scene::startSec).toList());
+        assertEquals(List.of("MOVE", "PACING", "REST", "ABNORMAL", "PACING", "REST"), all.stream().map(Evidence.Scene::kind).toList());
+        assertEquals(Evidence.pick(r).stream().map(Evidence.Moment::reasons).toList(),
+            all.stream().map(Evidence.Scene::reasons).filter(x -> !x.isEmpty()).toList());
+
+        // 넘치면 근거로 고른 장면, 불안 신호, 긴 장면 순으로 남긴다
+        int picked = Evidence.pick(r).size();
+        assertEquals(Evidence.pick(r).stream().map(Evidence.Moment::startSec).toList(),
+            Evidence.scenes(r, "DOG", picked).stream().map(Evidence.Scene::startSec).toList());
+        assertTrue(Evidence.scenes(r, "DOG", picked + 1).stream().anyMatch(x -> x.startSec() == 600));
+    }
+
+    @Test
     void R009_noEventsMeansNoMoments() throws Exception {
         assertTrue(Evidence.pick(result("")).isEmpty());
     }
