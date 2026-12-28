@@ -928,14 +928,25 @@
     "seed": 17,
     "source": "runs/det-base-17/results.csv",
     "finished": false,
-    "epochs": "없음"
+    "epochs": [
+     {"epoch": 1, "map50": 0.7105, "map50_95": 0.4773, "train_loss": 2.9634, "val_loss": 3.7067},
+     {"epoch": 2, "map50": 0.81, "map50_95": 0.586, "train_loss": 3.3617, "val_loss": 3.1879},
+     {"epoch": 3, "map50": 0.7823, "map50_95": 0.5563, "train_loss": 3.6766, "val_loss": 3.4455},
+     {"epoch": 4, "map50": 0.8866, "map50_95": 0.6695, "train_loss": 3.7029, "val_loss": 2.7844},
+     {"epoch": 5, "map50": 0.911, "map50_95": 0.7141, "train_loss": 3.3895, "val_loss": 2.5719},
+     {"epoch": 6, "map50": 0.9277, "map50_95": 0.7487, "train_loss": 3.2246, "val_loss": 2.406},
+     {"epoch": 7, "map50": 0.9366, "map50_95": 0.7686, "train_loss": 3.1198, "val_loss": 2.2554},
+     {"epoch": 8, "map50": 0.9453, "map50_95": 0.7859, "train_loss": 3.0129, "val_loss": 2.1965},
+     {"epoch": 9, "map50": 0.9545, "map50_95": 0.8075, "train_loss": 2.951, "val_loss": 2.0625},
+     {"epoch": 10, "map50": 0.96, "map50_95": 0.8151, "train_loss": 2.9076, "val_loss": 2.0217}
+    ]
    },
    {
     "run": "det-far-13",
     "scale": 0.9,
     "seed": 13,
     "source": "runs/det-far-13/results.csv",
-    "finished": false,
+    "finished": true,
     "epochs": [
      {"epoch": 1, "map50": 0.8434, "map50_95": 0.6388, "train_loss": 3.009, "val_loss": 2.9238},
      {"epoch": 2, "map50": 0.8386, "map50_95": 0.61, "train_loss": 3.4622, "val_loss": 3.1036},
@@ -972,7 +983,11 @@
      {"epoch": 33, "map50": 0.9759, "map50_95": 0.8613, "train_loss": 2.1609, "val_loss": 1.7298},
      {"epoch": 34, "map50": 0.9762, "map50_95": 0.8629, "train_loss": 2.1367, "val_loss": 1.7267},
      {"epoch": 35, "map50": 0.9762, "map50_95": 0.8629, "train_loss": 2.1176, "val_loss": 1.7229},
-     {"epoch": 36, "map50": 0.9764, "map50_95": 0.8637, "train_loss": 2.0974, "val_loss": 1.7196}
+     {"epoch": 36, "map50": 0.9764, "map50_95": 0.8637, "train_loss": 2.0974, "val_loss": 1.7196},
+     {"epoch": 37, "map50": 0.9765, "map50_95": 0.8642, "train_loss": 2.064, "val_loss": 1.7157},
+     {"epoch": 38, "map50": 0.9768, "map50_95": 0.8643, "train_loss": 2.0361, "val_loss": 1.7121},
+     {"epoch": 39, "map50": 0.9771, "map50_95": 0.8651, "train_loss": 2.0096, "val_loss": 1.7085},
+     {"epoch": 40, "map50": 0.9772, "map50_95": 0.8656, "train_loss": 1.984, "val_loss": 1.7067}
     ]
    },
    {
@@ -1343,5 +1358,503 @@
     }
    }
   ]
+ },
+ "h_merged_higher_confidence": {
+  "title": "합치기에서 1280에서만 찾은 네모의 신뢰도 기준값 올리기",
+  "decision": "기준 3(집 안 사진의 헛것이 장당 0.01 넘게 늘지 않음) 미달. 후보로 삼지 않음",
+  "note": "base는 640만, new는 합치기. 고르는 사진과 마지막에 재는 사진이 다르다. test와 Cat Royale은 쓰지 않음",
+  "choosing": {
+   "data": "비교용 사진(judge)",
+   "source": "night/merge/tune.json",
+   "chosen": 0.35,
+   "cuts": [
+    {
+     "cut": 0.25,
+     "home": {
+      "images": 459,
+      "cat_found": null,
+      "dog_found": null,
+      "precision": {
+       "base": 0.0,
+       "new": 0.0,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      },
+      "extra_per_image": {
+       "base": 0.0153,
+       "new": 0.0327,
+       "diff": 0.0174,
+       "range": [0.0044, 0.0327]
+      }
+     },
+     "far": {
+      "images": 1500,
+      "cat_found": {
+       "base": 0.651,
+       "new": 0.8929,
+       "diff": 0.2419,
+       "range": [0.2088, 0.2742]
+      },
+      "dog_found": {
+       "base": 0.5238,
+       "new": 0.7952,
+       "diff": 0.2715,
+       "range": [0.2402, 0.3007]
+      },
+      "precision": {
+       "base": 0.7791,
+       "new": 0.7622,
+       "diff": -0.0169,
+       "range": [-0.0347, -0.0019]
+      },
+      "extra_per_image": {
+       "base": 0.1633,
+       "new": 0.2607,
+       "diff": 0.0973,
+       "range": [0.0813, 0.1147]
+      }
+     },
+     "dog": {
+      "images": 1228,
+      "cat_found": null,
+      "dog_found": {
+       "base": 0.6963,
+       "new": 0.7003,
+       "diff": 0.0041,
+       "range": [0.0008, 0.0073]
+      },
+      "precision": {
+       "base": 0.8524,
+       "new": 0.8,
+       "diff": -0.0524,
+       "range": [-0.0648, -0.0399]
+      },
+      "extra_per_image": {
+       "base": 0.1205,
+       "new": 0.1751,
+       "diff": 0.0546,
+       "range": [0.0415, 0.0684]
+      }
+     }
+    },
+    {
+     "cut": 0.35,
+     "home": {
+      "images": 459,
+      "cat_found": null,
+      "dog_found": null,
+      "precision": {
+       "base": 0.0,
+       "new": 0.0,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      },
+      "extra_per_image": {
+       "base": 0.0153,
+       "new": 0.0196,
+       "diff": 0.0044,
+       "range": [0.0, 0.0109]
+      }
+     },
+     "far": {
+      "images": 1500,
+      "cat_found": {
+       "base": 0.651,
+       "new": 0.8718,
+       "diff": 0.2208,
+       "range": [0.1887, 0.2529]
+      },
+      "dog_found": {
+       "base": 0.5238,
+       "new": 0.7828,
+       "diff": 0.259,
+       "range": [0.2293, 0.288]
+      },
+      "precision": {
+       "base": 0.7791,
+       "new": 0.7754,
+       "diff": -0.0037,
+       "range": [-0.0191, 0.0106]
+      },
+      "extra_per_image": {
+       "base": 0.1633,
+       "new": 0.2373,
+       "diff": 0.074,
+       "range": [0.06, 0.0893]
+      }
+     },
+     "dog": {
+      "images": 1228,
+      "cat_found": null,
+      "dog_found": {
+       "base": 0.6963,
+       "new": 0.6995,
+       "diff": 0.0033,
+       "range": [0.0008, 0.0065]
+      },
+      "precision": {
+       "base": 0.8524,
+       "new": 0.8276,
+       "diff": -0.0249,
+       "range": [-0.034, -0.0159]
+      },
+      "extra_per_image": {
+       "base": 0.1205,
+       "new": 0.1458,
+       "diff": 0.0252,
+       "range": [0.0163, 0.0342]
+      }
+     }
+    },
+    {
+     "cut": 0.45,
+     "home": {
+      "images": 459,
+      "cat_found": null,
+      "dog_found": null,
+      "precision": {
+       "base": 0.0,
+       "new": 0.0,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      },
+      "extra_per_image": {
+       "base": 0.0153,
+       "new": 0.0174,
+       "diff": 0.0022,
+       "range": [0.0, 0.0066]
+      }
+     },
+     "far": {
+      "images": 1500,
+      "cat_found": {
+       "base": 0.651,
+       "new": 0.8539,
+       "diff": 0.2029,
+       "range": [0.1706, 0.2342]
+      },
+      "dog_found": {
+       "base": 0.5238,
+       "new": 0.7636,
+       "diff": 0.2398,
+       "range": [0.2104, 0.2684]
+      },
+      "precision": {
+       "base": 0.7791,
+       "new": 0.7891,
+       "diff": 0.01,
+       "range": [-0.0036, 0.0232]
+      },
+      "extra_per_image": {
+       "base": 0.1633,
+       "new": 0.214,
+       "diff": 0.0507,
+       "range": [0.0387, 0.0633]
+      }
+     },
+     "dog": {
+      "images": 1228,
+      "cat_found": null,
+      "dog_found": {
+       "base": 0.6963,
+       "new": 0.6979,
+       "diff": 0.0016,
+       "range": [0.0, 0.0041]
+      },
+      "precision": {
+       "base": 0.8524,
+       "new": 0.8386,
+       "diff": -0.0139,
+       "range": [-0.0213, -0.0073]
+      },
+      "extra_per_image": {
+       "base": 0.1205,
+       "new": 0.1344,
+       "diff": 0.0138,
+       "range": [0.0073, 0.0212]
+      }
+     }
+    },
+    {
+     "cut": 0.55,
+     "home": {
+      "images": 459,
+      "cat_found": null,
+      "dog_found": null,
+      "precision": {
+       "base": 0.0,
+       "new": 0.0,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      },
+      "extra_per_image": {
+       "base": 0.0153,
+       "new": 0.0153,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      }
+     },
+     "far": {
+      "images": 1500,
+      "cat_found": {
+       "base": 0.651,
+       "new": 0.8295,
+       "diff": 0.1786,
+       "range": [0.1485, 0.2096]
+      },
+      "dog_found": {
+       "base": 0.5238,
+       "new": 0.7342,
+       "diff": 0.2104,
+       "range": [0.184, 0.2372]
+      },
+      "precision": {
+       "base": 0.7791,
+       "new": 0.7983,
+       "diff": 0.0193,
+       "range": [0.0068, 0.0312]
+      },
+      "extra_per_image": {
+       "base": 0.1633,
+       "new": 0.1953,
+       "diff": 0.032,
+       "range": [0.0227, 0.042]
+      }
+     },
+     "dog": {
+      "images": 1228,
+      "cat_found": null,
+      "dog_found": {
+       "base": 0.6963,
+       "new": 0.6979,
+       "diff": 0.0016,
+       "range": [0.0, 0.0041]
+      },
+      "precision": {
+       "base": 0.8524,
+       "new": 0.8435,
+       "diff": -0.0089,
+       "range": [-0.0149, -0.0036]
+      },
+      "extra_per_image": {
+       "base": 0.1205,
+       "new": 0.1295,
+       "diff": 0.009,
+       "range": [0.0041, 0.0147]
+      }
+     }
+    },
+    {
+     "cut": 0.65,
+     "home": {
+      "images": 459,
+      "cat_found": null,
+      "dog_found": null,
+      "precision": {
+       "base": 0.0,
+       "new": 0.0,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      },
+      "extra_per_image": {
+       "base": 0.0153,
+       "new": 0.0153,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      }
+     },
+     "far": {
+      "images": 1500,
+      "cat_found": {
+       "base": 0.651,
+       "new": 0.8052,
+       "diff": 0.1542,
+       "range": [0.1266, 0.184]
+      },
+      "dog_found": {
+       "base": 0.5238,
+       "new": 0.6867,
+       "diff": 0.1629,
+       "range": [0.1391, 0.1873]
+      },
+      "precision": {
+       "base": 0.7791,
+       "new": 0.8039,
+       "diff": 0.0249,
+       "range": [0.0151, 0.0339]
+      },
+      "extra_per_image": {
+       "base": 0.1633,
+       "new": 0.1793,
+       "diff": 0.016,
+       "range": [0.0087, 0.0233]
+      }
+     },
+     "dog": {
+      "images": 1228,
+      "cat_found": null,
+      "dog_found": {
+       "base": 0.6963,
+       "new": 0.6971,
+       "diff": 0.0008,
+       "range": [0.0, 0.0024]
+      },
+      "precision": {
+       "base": 0.8524,
+       "new": 0.85,
+       "diff": -0.0024,
+       "range": [-0.0059, 0.0001]
+      },
+      "extra_per_image": {
+       "base": 0.1205,
+       "new": 0.123,
+       "diff": 0.0024,
+       "range": [0.0, 0.0057]
+      }
+     }
+    },
+    {
+     "cut": 0.75,
+     "home": {
+      "images": 459,
+      "cat_found": null,
+      "dog_found": null,
+      "precision": {
+       "base": 0.0,
+       "new": 0.0,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      },
+      "extra_per_image": {
+       "base": 0.0153,
+       "new": 0.0153,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      }
+     },
+     "far": {
+      "images": 1500,
+      "cat_found": {
+       "base": 0.651,
+       "new": 0.7516,
+       "diff": 0.1006,
+       "range": [0.0765, 0.1248]
+      },
+      "dog_found": {
+       "base": 0.5238,
+       "new": 0.6357,
+       "diff": 0.112,
+       "range": [0.092, 0.1321]
+      },
+      "precision": {
+       "base": 0.7791,
+       "new": 0.797,
+       "diff": 0.018,
+       "range": [0.0098, 0.0263]
+      },
+      "extra_per_image": {
+       "base": 0.1633,
+       "new": 0.174,
+       "diff": 0.0107,
+       "range": [0.0047, 0.0167]
+      }
+     },
+     "dog": {
+      "images": 1228,
+      "cat_found": null,
+      "dog_found": {
+       "base": 0.6963,
+       "new": 0.6963,
+       "diff": 0.0,
+       "range": [0.0, 0.0]
+      },
+      "precision": {
+       "base": 0.8524,
+       "new": 0.8516,
+       "diff": -0.0008,
+       "range": [-0.0026, 0.0]
+      },
+      "extra_per_image": {
+       "base": 0.1205,
+       "new": 0.1213,
+       "diff": 0.0008,
+       "range": [0.0, 0.0024]
+      }
+     }
+    }
+   ]
+  },
+  "final": {
+   "data": "Open Images train 집 안 사진, pick-far, AI Hub 강아지 val(pick)",
+   "source": "night/merge/final.json",
+   "cut": 0.35,
+   "home": {
+    "images": 3000,
+    "cat_found": null,
+    "dog_found": null,
+    "precision": {
+     "base": 0.0,
+     "new": 0.0,
+     "diff": 0.0,
+     "range": [0.0, 0.0]
+    },
+    "extra_per_image": {
+     "base": 0.0237,
+     "new": 0.038,
+     "diff": 0.0143,
+     "range": [0.01, 0.019]
+    }
+   },
+   "far": {
+    "images": 3171,
+    "cat_found": {
+     "base": 0.5646,
+     "new": 0.8104,
+     "diff": 0.2458,
+     "range": [0.2214, 0.2734]
+    },
+    "dog_found": {
+     "base": 0.5369,
+     "new": 0.787,
+     "diff": 0.2501,
+     "range": [0.2327, 0.2692]
+    },
+    "precision": {
+     "base": 0.7237,
+     "new": 0.7337,
+     "diff": 0.0099,
+     "range": [0.0004, 0.021]
+    },
+    "extra_per_image": {
+     "base": 0.2081,
+     "new": 0.2882,
+     "diff": 0.0801,
+     "range": [0.07, 0.0899]
+    }
+   },
+   "dog": {
+    "images": 1091,
+    "cat_found": null,
+    "dog_found": {
+     "base": 0.6929,
+     "new": 0.6957,
+     "diff": 0.0027,
+     "range": [0.0, 0.0064]
+    },
+    "precision": {
+     "base": 0.861,
+     "new": 0.8286,
+     "diff": -0.0324,
+     "range": [-0.0431, -0.022]
+    },
+    "extra_per_image": {
+     "base": 0.1118,
+     "new": 0.1439,
+     "diff": 0.0321,
+     "range": [0.0211, 0.0431]
+    }
+   },
+   "passes": false
+  }
  }
 }

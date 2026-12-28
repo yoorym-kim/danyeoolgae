@@ -209,7 +209,16 @@ def merged():
             "note": "base는 640만, new는 그 방법. dogs의 extra_per_image는 클립 하나당 값", "sets": [{"key": k, "name": n, "source": "night/merge/" + ("dogs.json" if k == "dogs" else "judge.json"), **{x: v for x, v in results[k].items() if x != "note"}} for k, n in names.items()]}
 
 
-result = {"made_from": "저장된 로그와 결과. 새로 학습하거나 평가하지 않음", "a_training": training(), "b_behaviors": behaviors(), "c_counts": counts(), "d_box_height": sizes(), "e_found_by_height": found_by_size(), "f_detector": detectors(), "g_two_sizes_merged": merged()}
+
+def raised():
+    tuned, last = load("night/merge/tune.json"), load("night/merge/final.json")
+    return {"title": "합치기에서 1280에서만 찾은 네모의 신뢰도 기준값 올리기", "decision": "통과" if last["passes"] else "기준 3(집 안 사진의 헛것이 장당 0.01 넘게 늘지 않음) 미달. 후보로 삼지 않음",
+            "note": "base는 640만, new는 합치기. 고르는 사진과 마지막에 재는 사진이 다르다. test와 Cat Royale은 쓰지 않음",
+            "choosing": {"data": "비교용 사진(judge)", "source": "night/merge/tune.json", "chosen": tuned["chosen"], "cuts": [{"cut": float(c), **v} for c, v in tuned["cuts"].items()]},
+            "final": {"data": "Open Images train 집 안 사진, pick-far, AI Hub 강아지 val(pick)", "source": "night/merge/final.json", **last}}
+
+
+result = {"made_from": "저장된 로그와 결과. 새로 학습하거나 평가하지 않음", "a_training": training(), "b_behaviors": behaviors(), "c_counts": counts(), "d_box_height": sizes(), "e_found_by_height": found_by_size(), "f_detector": detectors(), "g_two_sizes_merged": merged(), "h_merged_higher_confidence": raised()}
 text = json.dumps(result, ensure_ascii=False, indent=1)
 text = re.sub(r"\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", text)  # 혼동행렬 한 줄에 한 행
 text = re.sub(r"\{\s+(\"(?:epoch|from|name)\": [^{}\[\]]*?)\s+\}", lambda m: "{" + re.sub(r"\s*\n\s*", " ", m[1]) + "}", text)
