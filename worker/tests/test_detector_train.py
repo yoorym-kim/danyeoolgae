@@ -38,3 +38,11 @@ def test_V002_차이의_범위는_같은_사진끼리_짝지어_구한다():
     r = dt.compare(base, new, times=200)
     assert r["cat_found"]["base"] == 0.5 and r["cat_found"]["diff"] == 0.5 and r["cat_found"]["range"][0] > 0.2
     assert r["dog_found"] is None and r["extra_per_image"]["new"] == 0
+
+
+def test_V002_두_크기에서_찾은_네모는_종마다_확실한_것만_남긴다():
+    from detector_merge import merge
+
+    small = [(1, 0.6, 0.0, 0.0, 0.5, 0.5)]
+    large = [(1, 0.9, 0.0, 0.0, 0.5, 0.48), (1, 0.4, 0.7, 0.7, 0.8, 0.8), (0, 0.3, 0.0, 0.0, 0.5, 0.5)]
+    assert merge(small, large) == [large[0], large[1], large[2]]  # 겹친 강아지는 하나, 떨어진 강아지와 다른 종은 그대로
