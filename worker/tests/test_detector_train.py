@@ -46,3 +46,12 @@ def test_V002_두_크기에서_찾은_네모는_종마다_확실한_것만_남�
     small = [(1, 0.6, 0.0, 0.0, 0.5, 0.5)]
     large = [(1, 0.9, 0.0, 0.0, 0.5, 0.48), (1, 0.4, 0.7, 0.7, 0.8, 0.8), (0, 0.3, 0.0, 0.0, 0.5, 0.5)]
     assert merge(small, large) == [large[0], large[1], large[2]]  # 겹친 강아지는 하나, 떨어진 강아지와 다른 종은 그대로
+
+
+def test_V002_큰_크기에서만_찾은_네모에만_더_높은_신뢰도를_요구한다():
+    from detector_merge import raise_cut
+
+    small = [(1, 0.3, 0.0, 0.0, 0.5, 0.5)]
+    same, sure, unsure = (1, 0.4, 0.0, 0.0, 0.5, 0.48), (0, 0.7, 0.7, 0.7, 0.8, 0.8), (0, 0.4, 0.1, 0.8, 0.2, 0.9)
+    assert raise_cut(small, [same, sure, unsure], 0.55) == [sure, same]  # 둘 다 찾은 강아지는 그대로, 혼자 찾은 낮은 것만 뺀다
+    assert raise_cut(small, [], 0.55) == small

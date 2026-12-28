@@ -197,24 +197,24 @@ def image_list(root, use):
             yield os.path.join(folder, name), read_label(os.path.join(root, "labels", use, name[:-4] + ".txt"))
 
 
-def home_images(root):
-    with open(os.path.join(root, "home-judge.txt"), encoding="utf-8") as f:
-        return {os.path.join(root, "images", "judge", f"oi_{i}.jpg") for i in f.read().split()}
+def home_images(root, use="judge"):
+    with open(os.path.join(root, f"home-{use}.txt"), encoding="utf-8") as f:
+        return {os.path.join(root, "images", use, f"oi_{i}.jpg") for i in f.read().split()}
 
 
-def make_far(root):
-    """judge에서 한 마리만 있는 사진을, 아이의 높이가 화면의 7~24%가 되게 줄여 집 안 사진 위에 붙인다."""
+def make_far(root, use="judge"):
+    """judge(또는 pick)에서 한 마리만 있는 사진을, 아이의 높이가 화면의 7~24%가 되게 줄여 집 안 사진 위에 붙인다."""
     from PIL import Image, ImageOps
 
-    images = list(image_list(root, "judge"))
-    home = home_images(root)
+    images = list(image_list(root, use))
+    home = home_images(root, use)
     empty = [p for p, _ in images if p in home]
     made = 0
     for path, boxes in images:
         if len(boxes) != 1 or not empty:
             continue
         name = os.path.basename(path)[:-4]
-        if os.path.exists(os.path.join(root, "images", "judge-far", name + ".jpg")):
+        if os.path.exists(os.path.join(root, "images", use + "-far", name + ".jpg")):
             made += 1
             continue
         rng = random.Random(zlib.crc32(name.encode()))
@@ -229,10 +229,10 @@ def make_far(root):
         back.paste(pet.resize((w, h), Image.LANCZOS), (left, top))
         buffer = io.BytesIO()
         back.save(buffer, "JPEG", quality=90)
-        save(root, "judge-far", name, buffer.getvalue(),
+        save(root, use + "-far", name, buffer.getvalue(),
              [(k, (left + x0 * w) / W, (top + y0 * h) / H, (left + x1 * w) / W, (top + y1 * h) / H)])
         made += 1
-    print(f"judge-far: {made}장", flush=True)
+    print(f"{use}-far: {made}장", flush=True)
 
 
 def data(a):
