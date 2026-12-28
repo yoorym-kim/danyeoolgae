@@ -147,7 +147,6 @@ class AnalysisQueueFlowTest {
         internal(post("/api/v1/internal/sessions/" + sid + "/analysis-start"), "").andExpect(status().isOk())
             .andExpect(jsonPath("$.data.petCount").value(3)).andExpect(jsonPath("$.data.species.length()").value(2))
             .andExpect(jsonPath("$.data.species[0]").value("CAT")).andExpect(jsonPath("$.data.species[1]").value("DOG"));
-        call(t, "/api/v1/pets", "{\"name\":\"나비\",\"species\":\"CAT\"}").andExpect(status().isBadRequest());
     }
 
     @Test

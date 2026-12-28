@@ -38,7 +38,7 @@
    - `S3_BUCKET`, `SQS_QUEUE_URL`, `AWS_REGION=ap-northeast-2`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
    - `WORKER_API_TOKEN`: 서버의 `/opt/danyeoolgae/.env`에 있는 값
    - `BEHAVIOR_WEIGHTS`: 강아지 행동 모델 `best.pt` 경로
-   - `BEHAVIOR_WEIGHTS_CAT`: 고양이 행동 모델 `best.pt` 경로(고양이 등록을 열 때)
+   - `BEHAVIOR_WEIGHTS_CAT`: 고양이 행동 모델 `best.pt` 경로. 없으면 고양이의 눕기·앉기·그루밍을 구분하지 못한다
    - 화면이 없는 서버에서 `libGL.so.1` 오류가 나면 OpenCV를 화면 없는 판으로 바꾼다. `requirements-model.txt`를 다시 설치하면 이것도 다시 한다.
      ```bash
      pip uninstall -y opencv-python && pip install --force-reinstall opencv-python-headless

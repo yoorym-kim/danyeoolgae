@@ -49,7 +49,7 @@ public class PetController {
 
     public record CreatePetRequest(
         @NotBlank @Size(max = 20) @Pattern(regexp = NAME, message = NAME_MESSAGE) String name,
-        @NotBlank @Pattern(regexp = "DOG", message = "현재는 강아지(DOG)만 지원합니다.") String species,
+        @Schema(allowableValues = {"DOG", "CAT"}) @NotBlank @Pattern(regexp = "DOG|CAT", message = "종류는 DOG 또는 CAT이어야 합니다.") String species,
         @Size(max = 50) String breed,
         LocalDate birthDate,
         Integer ageYears,

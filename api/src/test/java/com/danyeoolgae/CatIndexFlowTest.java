@@ -39,9 +39,7 @@ class CatIndexFlowTest {
         send(null, post("/api/v1/auth/signup"), login + ",\"nickname\":\"준호\"}");
         String t = send(null, post("/api/v1/auth/login"), login + "}").path("accessToken").asText();
         long scene = send(t, post("/api/v1/scenes"), "{\"name\":\"거실\"}").path("sceneId").asLong();
-        long dog = send(t, post("/api/v1/pets"), "{\"name\":\"보리\",\"species\":\"DOG\"}").path("petId").asLong();
-        long household = pets.findById(dog).orElseThrow().getHouseholdId();
-        long pet = pets.save(new com.danyeoolgae.entity.Pet(household, "나비", "CAT", null, null, null, null, null, null)).getId(); // 등록은 닫혀 있어 DB에 직접 넣는다
+        long pet = send(t, post("/api/v1/pets"), "{\"name\":\"나비\",\"species\":\"CAT\"}").path("petId").asLong();
         return new Home(t, scene, pet);
     }
 
@@ -94,7 +92,8 @@ class CatIndexFlowTest {
         assertEquals(0, report(h, fourth).at("/charts/metrics").size());
         assertEquals("ANXIOUS", send(h.token, put(corrections), "{\"items\":[]}").at("/after/grade").asText());
         assertFalse(send(h.token, get("/api/v1/sessions/" + fourth + "/corrections"), null).path("chatAvailable").asBoolean());
-        assertEquals(400, status(h, post("/api/v1/pets"), "{\"name\":\"치즈\",\"species\":\"CAT\"}")); // 등록은 아직 열지 않는다
+        assertEquals("CAT", send(h.token, get("/api/v1/pets/" + h.pet), null).path("species").asText());
+        assertEquals(400, status(h, post("/api/v1/pets"), "{\"name\":\"치즈\",\"species\":\"BIRD\"}")); // P001 등록은 강아지와 고양이만 받는다
     }
 
     private int status(Home h, MockHttpServletRequestBuilder req, String json) throws Exception {

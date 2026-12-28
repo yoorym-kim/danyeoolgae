@@ -115,7 +115,7 @@ public class ShareController {
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "폐기 시각. " + UTC) LocalDateTime revokedAt,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int accessCount,
                                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "마지막 열람 시각. " + UTC) LocalDateTime lastAccessedAt) {}
-    public record SharedPet(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"DOG"}) String species) {}
+    public record SharedPet(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"DOG", "CAT"}) String species) {}
     public record Period(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate from, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate to) {}
     public record CreateSessionLink(@NotNull Long petId, @NotNull @Min(1) @Max(30) Integer expiresInDays) {}
     /** 외출 하나의 리포트. 영상과 캡처는 넣지 않는다. */
