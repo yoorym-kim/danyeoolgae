@@ -3,10 +3,10 @@ import json
 import sys
 
 from . import behavior, detector
-from .summarize import SEGMENT_SEC, by_track, single_pet, species_of, summarize
+from .summarize import SEGMENT_SEC, by_track, join_tracks, rename, single_pet, species_of, summarize
 
 # 탐지 모델이나 규칙을 바꾸면 함께 올린다. 멱등 키에 들어가 같은 버전의 결과만 중복으로 본다
-MODEL_VERSION = "yolo11s-move1"
+MODEL_VERSION = "yolo11s-move2"
 
 
 def model_version(species: list[str]) -> str:
@@ -30,7 +30,11 @@ def analyze(video_path: str, zones: list[dict], pet_count: int, report_progress,
     segments = Segments(classifiers, pet_count) if classifiers else None
     on_frame = segments.add if segments else lambda t, frame, boxes: None
     duration, frames = detector.track_pets(video_path, progress, on_frame, species)
-    result = summarize(duration, frames, zones, pet_count, segments.finish() if segments else None)
+    joined = join_tracks(frames, pet_count, species) if pet_count > 1 else None
+    probs = segments.finish(joined) if segments else None
+    if joined:
+        frames = rename(frames, joined)
+    result = summarize(duration, frames, zones, pet_count, probs)
     _attach_images(video_path, frames, result, pet_count, save_image)
     return result
 
@@ -48,11 +52,20 @@ class Segments:
             self.index = int(t // SEGMENT_SEC)
         self.buffer.append((t, frame, boxes))
 
-    def finish(self) -> dict[int, dict[int, list[float]]]:
-        """{트랙 번호: {구간 번호: 확률}}. 종이 잠깐 다르게 잡힌 구간은 분류 목록이 달라 뺀다."""
+    def finish(self, joined: dict[int, int] | None = None) -> dict[int, dict[int, list[float]]]:
+        """{트랙 번호: {구간 번호: 확률}}. 종이 잠깐 다르게 잡힌 구간은 분류 목록이 달라 뺀다.
+        joined가 있으면 이은 번호로 모은다. 한 구간에 둘이 겹치면 더 오래 보인 번호의 확률을 쓴다."""
         self._flush()
-        return {track_id: {i: p for i, (kind, p) in by_index.items() if kind == species_of(self.seen[track_id])}
-                for track_id, by_index in self.out.items()}
+        joined = joined or {i: i for i in self.seen}
+        whole = {}
+        for i, seen in self.seen.items():
+            whole.setdefault(joined[i], []).extend(seen)
+        kinds = {k: species_of(seen) for k, seen in whole.items()}
+        probs = {}
+        for i in sorted(self.out, key=lambda i: len(self.seen[i])):
+            k = joined[i]
+            probs.setdefault(k, {}).update({n: p for n, (kind, p) in self.out[i].items() if kind == kinds[k]})
+        return probs
 
     def _flush(self) -> None:
         images = {t: frame for t, frame, _ in self.buffer}
