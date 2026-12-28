@@ -33,6 +33,7 @@
 | 진행률 전송이 한 번 실패하면 분석 전체가 취소됨 | 진행률 보고와 분석의 실패를 구분하지 않음 | 진행률 실패는 넘기고 결과는 약 1분 동안 다시 보냄. 긴 영상 경로를 점검하다 찾음 | [PR 61](https://github.com/yoorym-kim/danyeoolgae/pull/61) |
 | 이름에 대괄호가 든 파일을 전송하지 못함 | sftp가 `[라벨]`을 이름 찾기 기호로 해석 | ssh 표준 입력으로 보내고 SHA-256으로 대조 | [48](https://github.com/yoorym-kim/danyeoolgae/issues/48) |
 | 멈춘 학습을 GPU에서 이어 가지 못함 | 체크포인트의 난수 상태까지 GPU로 옮겨짐 | 난수 상태만 CPU로 되돌림 | [48](https://github.com/yoorym-kim/danyeoolgae/issues/48) |
+| 두 마리 영상에서 지정할 개체가 80개로 늘어남 | 화면 밖에 나갔다 오거나 잠시 못 찾으면 추적 번호가 새로 붙고, 화면은 모두 골라야 저장됨 | 워커는 확실할 때만 번호를 잇고, 화면은 아이마다 한 장만 고르면 털색과 함께 보인 시간으로 나머지를 나눈다. 털색이 거의 같으면 직접 고를 사진이 남는다 | [107](https://github.com/yoorym-kim/danyeoolgae/issues/107) |
 
 ## 화면
 
