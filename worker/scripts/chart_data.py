@@ -202,7 +202,14 @@ def detectors():
             "photos": {**parts, "judge_far": len(os.listdir(at("night/det/det/images/judge-far"))), "source": "night/det/data.log와 사진 폴더의 파일 수"}}
 
 
-result = {"made_from": "저장된 로그와 결과. 새로 학습하거나 평가하지 않음", "a_training": training(), "b_behaviors": behaviors(), "c_counts": counts(), "d_box_height": sizes(), "e_found_by_height": found_by_size(), "f_detector": detectors()}
+def merged():
+    names = {"dogs": "강아지 val 300클립", "far": "멀리 있는 것처럼 만든 사진(judge-far)", "home": "반려동물 없는 집 안 사진", "alike": "닮은 동물 사진", "hub": "AI Hub 비교용 사진", "open_images": "Open Images 비교용 사진"}
+    results = {**load("night/merge/judge.json"), "dogs": load("night/merge/dogs.json")}
+    return {"title": "두 크기(640, 1280)로 찾아 합치기", "data": "강아지는 AI Hub val, 나머지는 비교용 사진(judge). diff는 640과의 차이, range는 95% 구간", "decision": "기준 3(집 안 사진의 헛것이 장당 0.01 넘게 늘지 않음) 미달. 후보로 삼지 않음",
+            "note": "base는 640만, new는 그 방법. dogs의 extra_per_image는 클립 하나당 값", "sets": [{"key": k, "name": n, "source": "night/merge/" + ("dogs.json" if k == "dogs" else "judge.json"), **{x: v for x, v in results[k].items() if x != "note"}} for k, n in names.items()]}
+
+
+result = {"made_from": "저장된 로그와 결과. 새로 학습하거나 평가하지 않음", "a_training": training(), "b_behaviors": behaviors(), "c_counts": counts(), "d_box_height": sizes(), "e_found_by_height": found_by_size(), "f_detector": detectors(), "g_two_sizes_merged": merged()}
 text = json.dumps(result, ensure_ascii=False, indent=1)
 text = re.sub(r"\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", text)  # 혼동행렬 한 줄에 한 행
 text = re.sub(r"\{\s+(\"(?:epoch|from|name)\": [^{}\[\]]*?)\s+\}", lambda m: "{" + re.sub(r"\s*\n\s*", " ", m[1]) + "}", text)
