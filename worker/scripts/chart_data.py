@@ -19,6 +19,7 @@ FRAME = re.compile(r"([^/]+)/frame_(\d+)_timestamp_(\d+)\.jpg$", re.I)
 CLASSES = {"강아지": ["걷기·뛰기", "눕기", "앉기", "돌기", "긁기", "기타"], "고양이": ["걷기·뛰기", "눕기", "앉기", "그루밍", "기타"]}
 RUNS = [("강아지", "지금 설정", 13, "v1", "logs/train_v1.log", "dog-base-13"), ("강아지", "지금 설정", 17, "v1-s17", "augment/logs/v1-s17.log", "dog-base-17"),
         ("강아지", "증강", 13, "v1-cam-s13", "augment/logs/v1-cam-s13.log", "dog-aug-13"), ("강아지", "증강", 17, "v1-cam-s17", "augment/logs/v1-cam-s17.log", "dog-aug-17"),
+        *[("강아지", name, seed, f"dog-{kind}-{seed}", f"runs/night/dog-{kind}-{seed}/queue.log", f"dog-{kind}-{seed}") for seed in (23, 29) for name, kind in (("지금 설정", "base"), ("증강", "aug"))],
         ("고양이", "지금 설정", 13, "cat-v1", "logs/train_cat_v1.log", "cat-base-13"), ("고양이", "지금 설정", 17, "cat-v1-s17", "logs/train_cat_v1_s17.log", "cat-base-17"),
         ("고양이", "증강", 13, "cat-v1-cam-s13", "augment/logs/cat-v1-cam-s13.log", "cat-aug-13"), ("고양이", "증강", 17, "cat-v1-cam-s17", "augment/logs/cat-v1-cam-s17.log", "cat-aug-17")]
 
@@ -179,6 +180,7 @@ def detectors():
     for name, scale, seed in (("det-base-13", .5, 13), ("det-base-17", .5, 17), ("det-far-13", .9, 13), ("det-far-17", .9, 17)):
         path = at("runs", name, "results.csv")
         one = {"run": name, "scale": scale, "seed": seed, "source": f"runs/{name}/results.csv", "finished": os.path.exists(at("runs", name, "eval.json"))}
+        one["status"] = "시드 하나의 중간값" if one["finished"] else "미완료(GPU 시간 부족)"
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 rows = [{k.strip(): float(v) for k, v in r.items()} for r in csv.DictReader(f)]
@@ -218,7 +220,21 @@ def raised():
             "final": {"data": "Open Images train 집 안 사진, pick-far, AI Hub 강아지 val(pick)", "source": "night/merge/final.json", **last}}
 
 
-result = {"made_from": "저장된 로그와 결과. 새로 학습하거나 평가하지 않음", "a_training": training(), "b_behaviors": behaviors(), "c_counts": counts(), "d_box_height": sizes(), "e_found_by_height": found_by_size(), "f_detector": detectors(), "g_two_sizes_merged": merged(), "h_merged_higher_confidence": raised()}
+
+def decisions():
+    names = {"dog_aug": "강아지 증강", "dog_augcut": "강아지 증강 + 문턱값", "dog_smooth": "강아지 라벨 완화", "cat_aug": "고양이 증강", "cat_augcut": "고양이 증강 + 문턱값", "cat_smooth": "고양이 라벨 완화"}
+    rows = []
+    for x in load("night/compare/summary.json")["summary"]:
+        if x["tag"] in names:
+            views = {v: load(f"night/compare/{x['tag']}_{v}.json") for v in ("original", "small", "dark", "covered")}
+            rows.append({"name": names[x["tag"]], "seeds": x["n"], "source": f"night/compare/{x['tag']}_*.json", "criterion_1": x["crit1"], "criterion_2": x["crit2"], "candidate": x["tag"] == "dog_aug",
+                         "views_f1_mean": {"base": round(x["view_f1_base"], 4), "new": round(x["view_f1_new"], 4)},
+                         "views": {v: {k: {"base": round(d["base"][k], 4), "new": round(d["new"][k], 4), "diff": round(d["diff"][k]["value"], 4), "range": [round(d["diff"][k]["low"], 4), round(d["diff"][k]["high"], 4)]} for k in ("precision", "recall", "f1")} for v, d in views.items()},
+                         "by_seed_original": {w: [{k: round(s[k], 4) for k in ("precision", "recall")} for s in views["original"][w]["seeds"]] for w in ("base", "new")}})
+    return {"title": "행동 분류 시험의 판정(눕기+앉기, 앞뒤 평균)", "data": "val. small, dark, covered는 val을 작게, 어둡게, 가리게 바꾼 것", "note": "기준 1: 원본 정밀도와 재현율이 0.01 넘게 떨어지지 않음. 기준 2: 변형 세 가지의 F1 평균이 0.03 이상 오름. range가 0을 포함하면 좋아졌다거나 나빠졌다고 할 수 없다. 서비스 모델은 바꾸지 않았다", "tests": rows}
+
+
+result = {"made_from": "저장된 로그와 결과. 새로 학습하거나 평가하지 않음", "a_training": training(), "b_behaviors": behaviors(), "c_counts": counts(), "d_box_height": sizes(), "e_found_by_height": found_by_size(), "f_detector": detectors(), "g_two_sizes_merged": merged(), "h_merged_higher_confidence": raised(), "i_behavior_decisions": decisions()}
 text = json.dumps(result, ensure_ascii=False, indent=1)
 text = re.sub(r"\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", text)  # 혼동행렬 한 줄에 한 행
 text = re.sub(r"\{\s+(\"(?:epoch|from|name)\": [^{}\[\]]*?)\s+\}", lambda m: "{" + re.sub(r"\s*\n\s*", " ", m[1]) + "}", text)

@@ -106,6 +106,99 @@
     "source": "augment/logs/v1-cam-s17.log"
    },
    {
+    "species": "강아지",
+    "setting": "지금 설정",
+    "seed": 23,
+    "run": "dog-base-23",
+    "service_model": false,
+    "best_epoch": 8,
+    "epochs": [
+     {"epoch": 1, "train_loss": 1.3351, "val_macro_f1": 0.4851, "val_clip_macro_f1": 0.5492},
+     {"epoch": 2, "train_loss": 1.1546, "val_macro_f1": 0.4899, "val_clip_macro_f1": 0.5675},
+     {"epoch": 3, "train_loss": 1.058, "val_macro_f1": 0.5187, "val_clip_macro_f1": 0.6081},
+     {"epoch": 4, "train_loss": 0.96, "val_macro_f1": 0.4676, "val_clip_macro_f1": 0.5348},
+     {"epoch": 5, "train_loss": 0.8767, "val_macro_f1": 0.4642, "val_clip_macro_f1": 0.5269},
+     {"epoch": 6, "train_loss": 0.7992, "val_macro_f1": 0.52, "val_clip_macro_f1": 0.6058},
+     {"epoch": 7, "train_loss": 0.7183, "val_macro_f1": 0.5255, "val_clip_macro_f1": 0.6139},
+     {"epoch": 8, "train_loss": 0.6676, "val_macro_f1": 0.5467, "val_clip_macro_f1": 0.6444},
+     {"epoch": 9, "train_loss": 0.591, "val_macro_f1": 0.5418, "val_clip_macro_f1": 0.6408},
+     {"epoch": 10, "train_loss": 0.5457, "val_macro_f1": 0.5306, "val_clip_macro_f1": 0.6334},
+     {"epoch": 11, "train_loss": 0.4916, "val_macro_f1": 0.5328, "val_clip_macro_f1": 0.627},
+     {"epoch": 12, "train_loss": 0.4589, "val_macro_f1": 0.5461, "val_clip_macro_f1": 0.6439}
+    ],
+    "source": "runs/night/dog-base-23/queue.log"
+   },
+   {
+    "species": "강아지",
+    "setting": "증강",
+    "seed": 23,
+    "run": "dog-aug-23",
+    "service_model": false,
+    "best_epoch": 13,
+    "epochs": [
+     {"epoch": 1, "train_loss": 1.4725, "val_macro_f1": 0.44, "val_clip_macro_f1": 0.488},
+     {"epoch": 2, "train_loss": 1.3392, "val_macro_f1": 0.4735, "val_clip_macro_f1": 0.5346},
+     {"epoch": 3, "train_loss": 1.2811, "val_macro_f1": 0.494, "val_clip_macro_f1": 0.5609},
+     {"epoch": 4, "train_loss": 1.2351, "val_macro_f1": 0.4747, "val_clip_macro_f1": 0.5344},
+     {"epoch": 5, "train_loss": 1.2107, "val_macro_f1": 0.4844, "val_clip_macro_f1": 0.571},
+     {"epoch": 6, "train_loss": 1.1736, "val_macro_f1": 0.5151, "val_clip_macro_f1": 0.6068},
+     {"epoch": 7, "train_loss": 1.1469, "val_macro_f1": 0.5188, "val_clip_macro_f1": 0.6065},
+     {"epoch": 8, "train_loss": 1.1135, "val_macro_f1": 0.5265, "val_clip_macro_f1": 0.6185},
+     {"epoch": 9, "train_loss": 1.0791, "val_macro_f1": 0.533, "val_clip_macro_f1": 0.6279},
+     {"epoch": 10, "train_loss": 1.064, "val_macro_f1": 0.5314, "val_clip_macro_f1": 0.6198},
+     {"epoch": 11, "train_loss": 1.0391, "val_macro_f1": 0.5446, "val_clip_macro_f1": 0.6344},
+     {"epoch": 12, "train_loss": 1.0162, "val_macro_f1": 0.5418, "val_clip_macro_f1": 0.6281},
+     {"epoch": 13, "train_loss": 0.9884, "val_macro_f1": 0.5594, "val_clip_macro_f1": 0.653},
+     {"epoch": 14, "train_loss": 0.9718, "val_macro_f1": 0.5279, "val_clip_macro_f1": 0.6104},
+     {"epoch": 15, "train_loss": 0.9563, "val_macro_f1": 0.5359, "val_clip_macro_f1": 0.6306},
+     {"epoch": 16, "train_loss": 0.9343, "val_macro_f1": 0.5481, "val_clip_macro_f1": 0.6276},
+     {"epoch": 17, "train_loss": 0.9204, "val_macro_f1": 0.5422, "val_clip_macro_f1": 0.6331}
+    ],
+    "source": "runs/night/dog-aug-23/queue.log"
+   },
+   {
+    "species": "강아지",
+    "setting": "지금 설정",
+    "seed": 29,
+    "run": "dog-base-29",
+    "service_model": false,
+    "best_epoch": 6,
+    "epochs": [
+     {"epoch": 1, "train_loss": 1.3398, "val_macro_f1": 0.4643, "val_clip_macro_f1": 0.53},
+     {"epoch": 2, "train_loss": 1.1462, "val_macro_f1": 0.527, "val_clip_macro_f1": 0.6229},
+     {"epoch": 3, "train_loss": 1.0378, "val_macro_f1": 0.494, "val_clip_macro_f1": 0.5674},
+     {"epoch": 4, "train_loss": 0.9567, "val_macro_f1": 0.5175, "val_clip_macro_f1": 0.6033},
+     {"epoch": 5, "train_loss": 0.8719, "val_macro_f1": 0.5264, "val_clip_macro_f1": 0.629},
+     {"epoch": 6, "train_loss": 0.7928, "val_macro_f1": 0.5525, "val_clip_macro_f1": 0.6494},
+     {"epoch": 7, "train_loss": 0.7089, "val_macro_f1": 0.5358, "val_clip_macro_f1": 0.6436},
+     {"epoch": 8, "train_loss": 0.6344, "val_macro_f1": 0.5404, "val_clip_macro_f1": 0.6425},
+     {"epoch": 9, "train_loss": 0.5853, "val_macro_f1": 0.4872, "val_clip_macro_f1": 0.5675},
+     {"epoch": 10, "train_loss": 0.5364, "val_macro_f1": 0.5344, "val_clip_macro_f1": 0.6359}
+    ],
+    "source": "runs/night/dog-base-29/queue.log"
+   },
+   {
+    "species": "강아지",
+    "setting": "증강",
+    "seed": 29,
+    "run": "dog-aug-29",
+    "service_model": false,
+    "best_epoch": 6,
+    "epochs": [
+     {"epoch": 1, "train_loss": 1.4975, "val_macro_f1": 0.4576, "val_clip_macro_f1": 0.5026},
+     {"epoch": 2, "train_loss": 1.3433, "val_macro_f1": 0.474, "val_clip_macro_f1": 0.5306},
+     {"epoch": 3, "train_loss": 1.2733, "val_macro_f1": 0.4715, "val_clip_macro_f1": 0.5348},
+     {"epoch": 4, "train_loss": 1.2443, "val_macro_f1": 0.4922, "val_clip_macro_f1": 0.5555},
+     {"epoch": 5, "train_loss": 1.209, "val_macro_f1": 0.5241, "val_clip_macro_f1": 0.6274},
+     {"epoch": 6, "train_loss": 1.1675, "val_macro_f1": 0.5461, "val_clip_macro_f1": 0.6219},
+     {"epoch": 7, "train_loss": 1.1349, "val_macro_f1": 0.5284, "val_clip_macro_f1": 0.6129},
+     {"epoch": 8, "train_loss": 1.1175, "val_macro_f1": 0.5065, "val_clip_macro_f1": 0.5842},
+     {"epoch": 9, "train_loss": 1.0895, "val_macro_f1": 0.5165, "val_clip_macro_f1": 0.6113},
+     {"epoch": 10, "train_loss": 1.0654, "val_macro_f1": 0.5452, "val_clip_macro_f1": 0.6218}
+    ],
+    "source": "runs/night/dog-aug-29/queue.log"
+   },
+   {
     "species": "고양이",
     "setting": "지금 설정",
     "seed": 13,
@@ -447,6 +540,154 @@
     },
     "setting": "증강",
     "seed": 17,
+    "service_model": false
+   },
+   {
+    "species": "강아지",
+    "run": "dog-base-23",
+    "data": "val",
+    "source": "runs/night/dog-base-23/val_best_original.json",
+    "macro_f1": 0.5469,
+    "windows": 21298,
+    "classes": [
+     {"name": "걷기·뛰기", "precision": 0.7004, "recall": 0.6856, "f1": 0.6929, "count": 3887},
+     {"name": "눕기", "precision": 0.6424, "recall": 0.7011, "f1": 0.6705, "count": 4878},
+     {"name": "앉기", "precision": 0.4895, "recall": 0.6971, "f1": 0.5751, "count": 3430},
+     {"name": "돌기", "precision": 0.336, "recall": 0.5375, "f1": 0.4135, "count": 934},
+     {"name": "긁기", "precision": 0.3542, "recall": 0.3956, "f1": 0.3738, "count": 685},
+     {"name": "기타", "precision": 0.6913, "recall": 0.4642, "f1": 0.5554, "count": 7484}
+    ],
+    "confusion": {
+     "labels": [
+      "걷기·뛰기",
+      "눕기",
+      "앉기",
+      "돌기",
+      "긁기",
+      "기타"
+     ],
+     "rows_true_cols_predicted": [
+      [2665, 201, 283, 259, 69, 410],
+      [173, 3420, 542, 112, 124, 507],
+      [151, 280, 2391, 114, 92, 402],
+      [60, 76, 120, 502, 14, 162],
+      [31, 160, 142, 11, 271, 70],
+      [725, 1187, 1407, 496, 195, 3474]
+     ]
+    },
+    "setting": "지금 설정",
+    "seed": 23,
+    "service_model": false
+   },
+   {
+    "species": "강아지",
+    "run": "dog-aug-23",
+    "data": "val",
+    "source": "runs/night/dog-aug-23/val_best_original.json",
+    "macro_f1": 0.5594,
+    "windows": 21298,
+    "classes": [
+     {"name": "걷기·뛰기", "precision": 0.6676, "recall": 0.7116, "f1": 0.6889, "count": 3887},
+     {"name": "눕기", "precision": 0.6509, "recall": 0.6884, "f1": 0.6691, "count": 4878},
+     {"name": "앉기", "precision": 0.5877, "recall": 0.5942, "f1": 0.5909, "count": 3430},
+     {"name": "돌기", "precision": 0.3147, "recall": 0.5546, "f1": 0.4016, "count": 934},
+     {"name": "긁기", "precision": 0.3507, "recall": 0.5022, "f1": 0.413, "count": 685},
+     {"name": "기타", "precision": 0.6723, "recall": 0.5301, "f1": 0.5928, "count": 7484}
+    ],
+    "confusion": {
+     "labels": [
+      "걷기·뛰기",
+      "눕기",
+      "앉기",
+      "돌기",
+      "긁기",
+      "기타"
+     ],
+     "rows_true_cols_predicted": [
+      [2766, 180, 175, 245, 92, 429],
+      [209, 3358, 315, 156, 202, 638],
+      [170, 358, 2038, 147, 123, 594],
+      [57, 75, 54, 518, 34, 196],
+      [51, 135, 50, 28, 344, 77],
+      [890, 1053, 836, 552, 186, 3967]
+     ]
+    },
+    "setting": "증강",
+    "seed": 23,
+    "service_model": false
+   },
+   {
+    "species": "강아지",
+    "run": "dog-base-29",
+    "data": "val",
+    "source": "runs/night/dog-base-29/val_best_original.json",
+    "macro_f1": 0.5525,
+    "windows": 21298,
+    "classes": [
+     {"name": "걷기·뛰기", "precision": 0.7028, "recall": 0.7165, "f1": 0.7096, "count": 3887},
+     {"name": "눕기", "precision": 0.6165, "recall": 0.695, "f1": 0.6534, "count": 4878},
+     {"name": "앉기", "precision": 0.5628, "recall": 0.5948, "f1": 0.5783, "count": 3430},
+     {"name": "돌기", "precision": 0.3841, "recall": 0.3972, "f1": 0.3905, "count": 934},
+     {"name": "긁기", "precision": 0.3778, "recall": 0.3971, "f1": 0.3872, "count": 685},
+     {"name": "기타", "precision": 0.6402, "recall": 0.5581, "f1": 0.5963, "count": 7484}
+    ],
+    "confusion": {
+     "labels": [
+      "걷기·뛰기",
+      "눕기",
+      "앉기",
+      "돌기",
+      "긁기",
+      "기타"
+     ],
+     "rows_true_cols_predicted": [
+      [2785, 190, 192, 92, 35, 593],
+      [195, 3390, 366, 85, 131, 711],
+      [155, 383, 2040, 90, 122, 640],
+      [71, 97, 82, 371, 27, 286],
+      [23, 199, 65, 8, 272, 118],
+      [734, 1240, 880, 320, 133, 4177]
+     ]
+    },
+    "setting": "지금 설정",
+    "seed": 29,
+    "service_model": false
+   },
+   {
+    "species": "강아지",
+    "run": "dog-aug-29",
+    "data": "val",
+    "source": "runs/night/dog-aug-29/val_best_original.json",
+    "macro_f1": 0.5459,
+    "windows": 21298,
+    "classes": [
+     {"name": "걷기·뛰기", "precision": 0.6065, "recall": 0.7741, "f1": 0.6802, "count": 3887},
+     {"name": "눕기", "precision": 0.6337, "recall": 0.6763, "f1": 0.6543, "count": 4878},
+     {"name": "앉기", "precision": 0.5723, "recall": 0.5895, "f1": 0.5808, "count": 3430},
+     {"name": "돌기", "precision": 0.3506, "recall": 0.4283, "f1": 0.3855, "count": 934},
+     {"name": "긁기", "precision": 0.3994, "recall": 0.4117, "f1": 0.4055, "count": 685},
+     {"name": "기타", "precision": 0.655, "recall": 0.5033, "f1": 0.5692, "count": 7484}
+    ],
+    "confusion": {
+     "labels": [
+      "걷기·뛰기",
+      "눕기",
+      "앉기",
+      "돌기",
+      "긁기",
+      "기타"
+     ],
+     "rows_true_cols_predicted": [
+      [3009, 185, 169, 145, 24, 355],
+      [314, 3299, 329, 97, 171, 668],
+      [236, 352, 2022, 73, 98, 649],
+      [145, 74, 90, 400, 19, 206],
+      [58, 165, 57, 17, 282, 106],
+      [1199, 1131, 866, 409, 112, 3767]
+     ]
+    },
+    "setting": "증강",
+    "seed": 29,
     "service_model": false
    },
    {
@@ -879,6 +1120,7 @@
     "seed": 13,
     "source": "runs/det-base-13/results.csv",
     "finished": true,
+    "status": "시드 하나의 중간값",
     "epochs": [
      {"epoch": 1, "map50": 0.8129, "map50_95": 0.5835, "train_loss": 2.9697, "val_loss": 3.2727},
      {"epoch": 2, "map50": 0.701, "map50_95": 0.4746, "train_loss": 3.3596, "val_loss": 3.936},
@@ -928,6 +1170,7 @@
     "seed": 17,
     "source": "runs/det-base-17/results.csv",
     "finished": false,
+    "status": "미완료(GPU 시간 부족)",
     "epochs": [
      {"epoch": 1, "map50": 0.7105, "map50_95": 0.4773, "train_loss": 2.9634, "val_loss": 3.7067},
      {"epoch": 2, "map50": 0.81, "map50_95": 0.586, "train_loss": 3.3617, "val_loss": 3.1879},
@@ -947,6 +1190,7 @@
     "seed": 13,
     "source": "runs/det-far-13/results.csv",
     "finished": true,
+    "status": "시드 하나의 중간값",
     "epochs": [
      {"epoch": 1, "map50": 0.8434, "map50_95": 0.6388, "train_loss": 3.009, "val_loss": 2.9238},
      {"epoch": 2, "map50": 0.8386, "map50_95": 0.61, "train_loss": 3.4622, "val_loss": 3.1036},
@@ -996,6 +1240,7 @@
     "seed": 17,
     "source": "runs/det-far-17/results.csv",
     "finished": false,
+    "status": "미완료(GPU 시간 부족)",
     "epochs": "없음"
    }
   ],
@@ -1856,5 +2101,740 @@
    },
    "passes": false
   }
+ },
+ "i_behavior_decisions": {
+  "title": "행동 분류 시험의 판정(눕기+앉기, 앞뒤 평균)",
+  "data": "val. small, dark, covered는 val을 작게, 어둡게, 가리게 바꾼 것",
+  "note": "기준 1: 원본 정밀도와 재현율이 0.01 넘게 떨어지지 않음. 기준 2: 변형 세 가지의 F1 평균이 0.03 이상 오름. range가 0을 포함하면 좋아졌다거나 나빠졌다고 할 수 없다. 서비스 모델은 바꾸지 않았다",
+  "tests": [
+   {
+    "name": "강아지 증강",
+    "seeds": 4,
+    "source": "night/compare/dog_aug_*.json",
+    "criterion_1": true,
+    "criterion_2": true,
+    "candidate": true,
+    "views_f1_mean": {
+     "base": 0.2566,
+     "new": 0.7009
+    },
+    "views": {
+     "original": {
+      "precision": {
+       "base": 0.7253,
+       "new": 0.7227,
+       "diff": -0.0027,
+       "range": [-0.011, 0.0059]
+      },
+      "recall": {
+       "base": 0.7783,
+       "new": 0.7836,
+       "diff": 0.0053,
+       "range": [-0.0049, 0.0153]
+      },
+      "f1": {
+       "base": 0.749,
+       "new": 0.751,
+       "diff": 0.002,
+       "range": [-0.0057, 0.0098]
+      }
+     },
+     "small": {
+      "precision": {
+       "base": 0.6956,
+       "new": 0.7119,
+       "diff": 0.0164,
+       "range": [-0.0152, 0.0483]
+      },
+      "recall": {
+       "base": 0.1911,
+       "new": 0.7628,
+       "diff": 0.5716,
+       "range": [0.5518, 0.5914]
+      },
+      "f1": {
+       "base": 0.2727,
+       "new": 0.7345,
+       "diff": 0.4618,
+       "range": [0.441, 0.4827]
+      }
+     },
+     "dark": {
+      "precision": {
+       "base": 0.5712,
+       "new": 0.6783,
+       "diff": 0.107,
+       "range": [0.0171, 0.2017]
+      },
+      "recall": {
+       "base": 0.0183,
+       "new": 0.6936,
+       "diff": 0.6753,
+       "range": [0.6549, 0.6958]
+      },
+      "f1": {
+       "base": 0.0351,
+       "new": 0.683,
+       "diff": 0.6479,
+       "range": [0.6284, 0.6661]
+      }
+     },
+     "covered": {
+      "precision": {
+       "base": 0.7792,
+       "new": 0.7109,
+       "diff": -0.0683,
+       "range": [-0.0854, -0.0507]
+      },
+      "recall": {
+       "base": 0.347,
+       "new": 0.6675,
+       "diff": 0.3206,
+       "range": [0.304, 0.3371]
+      },
+      "f1": {
+       "base": 0.462,
+       "new": 0.6852,
+       "diff": 0.2232,
+       "range": [0.2063, 0.2405]
+      }
+     }
+    },
+    "by_seed_original": {
+     "base": [
+      {
+       "precision": 0.7374,
+       "recall": 0.7616
+      },
+      {
+       "precision": 0.7626,
+       "recall": 0.7181
+      },
+      {
+       "precision": 0.6849,
+       "recall": 0.8504
+      },
+      {
+       "precision": 0.7163,
+       "recall": 0.7833
+      }
+     ],
+     "new": [
+      {
+       "precision": 0.7376,
+       "recall": 0.7743
+      },
+      {
+       "precision": 0.6779,
+       "recall": 0.8273
+      },
+      {
+       "precision": 0.7488,
+       "recall": 0.777
+      },
+      {
+       "precision": 0.7263,
+       "recall": 0.7559
+      }
+     ]
+    }
+   },
+   {
+    "name": "강아지 증강 + 문턱값",
+    "seeds": 4,
+    "source": "night/compare/dog_augcut_*.json",
+    "criterion_1": true,
+    "criterion_2": true,
+    "candidate": false,
+    "views_f1_mean": {
+     "base": 0.2566,
+     "new": 0.6842
+    },
+    "views": {
+     "original": {
+      "precision": {
+       "base": 0.7253,
+       "new": 0.7286,
+       "diff": 0.0033,
+       "range": [-0.006, 0.0129]
+      },
+      "recall": {
+       "base": 0.7783,
+       "new": 0.7783,
+       "diff": -0.0,
+       "range": [-0.0113, 0.0116]
+      },
+      "f1": {
+       "base": 0.749,
+       "new": 0.752,
+       "diff": 0.0029,
+       "range": [-0.0052, 0.0112]
+      }
+     },
+     "small": {
+      "precision": {
+       "base": 0.6956,
+       "new": 0.7244,
+       "diff": 0.0289,
+       "range": [-0.002, 0.061]
+      },
+      "recall": {
+       "base": 0.1911,
+       "new": 0.7445,
+       "diff": 0.5534,
+       "range": [0.5328, 0.5737]
+      },
+      "f1": {
+       "base": 0.2727,
+       "new": 0.7326,
+       "diff": 0.4599,
+       "range": [0.4396, 0.4803]
+      }
+     },
+     "dark": {
+      "precision": {
+       "base": 0.5712,
+       "new": 0.7018,
+       "diff": 0.1306,
+       "range": [0.04, 0.2248]
+      },
+      "recall": {
+       "base": 0.0183,
+       "new": 0.6425,
+       "diff": 0.6242,
+       "range": [0.6017, 0.6453]
+      },
+      "f1": {
+       "base": 0.0351,
+       "new": 0.6688,
+       "diff": 0.6336,
+       "range": [0.6133, 0.6527]
+      }
+     },
+     "covered": {
+      "precision": {
+       "base": 0.7792,
+       "new": 0.7507,
+       "diff": -0.0286,
+       "range": [-0.0462, -0.0106]
+      },
+      "recall": {
+       "base": 0.347,
+       "new": 0.5852,
+       "diff": 0.2382,
+       "range": [0.2216, 0.2547]
+      },
+      "f1": {
+       "base": 0.462,
+       "new": 0.6512,
+       "diff": 0.1892,
+       "range": [0.1732, 0.2056]
+      }
+     }
+    },
+    "by_seed_original": {
+     "base": [
+      {
+       "precision": 0.7374,
+       "recall": 0.7616
+      },
+      {
+       "precision": 0.7626,
+       "recall": 0.7181
+      },
+      {
+       "precision": 0.6849,
+       "recall": 0.8504
+      },
+      {
+       "precision": 0.7163,
+       "recall": 0.7833
+      }
+     ],
+     "new": [
+      {
+       "precision": 0.7274,
+       "recall": 0.7795
+      },
+      {
+       "precision": 0.6893,
+       "recall": 0.8134
+      },
+      {
+       "precision": 0.7565,
+       "recall": 0.7726
+      },
+      {
+       "precision": 0.7414,
+       "recall": 0.7477
+      }
+     ]
+    }
+   },
+   {
+    "name": "강아지 라벨 완화",
+    "seeds": 2,
+    "source": "night/compare/dog_smooth_*.json",
+    "criterion_1": false,
+    "criterion_2": false,
+    "candidate": false,
+    "views_f1_mean": {
+     "base": 0.2974,
+     "new": 0.1461
+    },
+    "views": {
+     "original": {
+      "precision": {
+       "base": 0.75,
+       "new": 0.7443,
+       "diff": -0.0057,
+       "range": [-0.0181, 0.0064]
+      },
+      "recall": {
+       "base": 0.7398,
+       "new": 0.7288,
+       "diff": -0.011,
+       "range": [-0.0247, 0.0029]
+      },
+      "f1": {
+       "base": 0.7445,
+       "new": 0.7363,
+       "diff": -0.0082,
+       "range": [-0.019, 0.0023]
+      }
+     },
+     "small": {
+      "precision": {
+       "base": 0.5826,
+       "new": 0.817,
+       "diff": 0.2344,
+       "range": [0.1134, 0.3533]
+      },
+      "recall": {
+       "base": 0.2963,
+       "new": 0.0286,
+       "diff": -0.2677,
+       "range": [-0.2879, -0.2481]
+      },
+      "f1": {
+       "base": 0.3928,
+       "new": 0.0545,
+       "diff": -0.3383,
+       "range": [-0.3601, -0.3155]
+      }
+     },
+     "dark": {
+      "precision": {
+       "base": 0.5095,
+       "new": 0.5787,
+       "diff": 0.0692,
+       "range": [-0.0787, 0.2161]
+      },
+      "recall": {
+       "base": 0.0203,
+       "new": 0.0212,
+       "diff": 0.001,
+       "range": [-0.0055, 0.0076]
+      },
+      "f1": {
+       "base": 0.0386,
+       "new": 0.0405,
+       "diff": 0.0019,
+       "range": [-0.0101, 0.0144]
+      }
+     },
+     "covered": {
+      "precision": {
+       "base": 0.7615,
+       "new": 0.7958,
+       "diff": 0.0342,
+       "range": [0.0123, 0.0565]
+      },
+      "recall": {
+       "base": 0.3482,
+       "new": 0.2226,
+       "diff": -0.1256,
+       "range": [-0.139, -0.113]
+      },
+      "f1": {
+       "base": 0.4608,
+       "new": 0.3434,
+       "diff": -0.1174,
+       "range": [-0.133, -0.1028]
+      }
+     }
+    },
+    "by_seed_original": {
+     "base": [
+      {
+       "precision": 0.7374,
+       "recall": 0.7616
+      },
+      {
+       "precision": 0.7626,
+       "recall": 0.7181
+      }
+     ],
+     "new": [
+      {
+       "precision": 0.7478,
+       "recall": 0.7542
+      },
+      {
+       "precision": 0.7408,
+       "recall": 0.7034
+      }
+     ]
+    }
+   },
+   {
+    "name": "고양이 증강",
+    "seeds": 2,
+    "source": "night/compare/cat_aug_*.json",
+    "criterion_1": false,
+    "criterion_2": true,
+    "candidate": false,
+    "views_f1_mean": {
+     "base": 0.2679,
+     "new": 0.6439
+    },
+    "views": {
+     "original": {
+      "precision": {
+       "base": 0.6391,
+       "new": 0.6113,
+       "diff": -0.0278,
+       "range": [-0.0501, -0.0059]
+      },
+      "recall": {
+       "base": 0.7346,
+       "new": 0.7506,
+       "diff": 0.0161,
+       "range": [-0.0114, 0.0447]
+      },
+      "f1": {
+       "base": 0.6831,
+       "new": 0.6733,
+       "diff": -0.0098,
+       "range": [-0.0297, 0.0113]
+      }
+     },
+     "small": {
+      "precision": {
+       "base": 0.636,
+       "new": 0.6055,
+       "diff": -0.0305,
+       "range": [-0.0804, 0.0255]
+      },
+      "recall": {
+       "base": 0.1991,
+       "new": 0.733,
+       "diff": 0.5339,
+       "range": [0.4938, 0.5762]
+      },
+      "f1": {
+       "base": 0.2856,
+       "new": 0.6625,
+       "diff": 0.3768,
+       "range": [0.3295, 0.4238]
+      }
+     },
+     "dark": {
+      "precision": {
+       "base": 0.3008,
+       "new": 0.5575,
+       "diff": 0.2567,
+       "range": [0.198, 0.3131]
+      },
+      "recall": {
+       "base": 0.099,
+       "new": 0.7399,
+       "diff": 0.6408,
+       "range": [0.6008, 0.6815]
+      },
+      "f1": {
+       "base": 0.1472,
+       "new": 0.6356,
+       "diff": 0.4884,
+       "range": [0.4472, 0.5279]
+      }
+     },
+     "covered": {
+      "precision": {
+       "base": 0.5945,
+       "new": 0.5644,
+       "diff": -0.0301,
+       "range": [-0.0741, 0.0153]
+      },
+      "recall": {
+       "base": 0.2727,
+       "new": 0.7224,
+       "diff": 0.4497,
+       "range": [0.4143, 0.4853]
+      },
+      "f1": {
+       "base": 0.3709,
+       "new": 0.6337,
+       "diff": 0.2628,
+       "range": [0.2241, 0.3008]
+      }
+     }
+    },
+    "by_seed_original": {
+     "base": [
+      {
+       "precision": 0.6598,
+       "recall": 0.7215
+      },
+      {
+       "precision": 0.6184,
+       "recall": 0.7476
+      }
+     ],
+     "new": [
+      {
+       "precision": 0.6329,
+       "recall": 0.7346
+      },
+      {
+       "precision": 0.5897,
+       "recall": 0.7667
+      }
+     ]
+    }
+   },
+   {
+    "name": "고양이 증강 + 문턱값",
+    "seeds": 2,
+    "source": "night/compare/cat_augcut_*.json",
+    "criterion_1": false,
+    "criterion_2": true,
+    "candidate": false,
+    "views_f1_mean": {
+     "base": 0.2679,
+     "new": 0.6493
+    },
+    "views": {
+     "original": {
+      "precision": {
+       "base": 0.6391,
+       "new": 0.623,
+       "diff": -0.016,
+       "range": [-0.0383, 0.0052]
+      },
+      "recall": {
+       "base": 0.7346,
+       "new": 0.7346,
+       "diff": 0.0,
+       "range": [-0.0262, 0.0277]
+      },
+      "f1": {
+       "base": 0.6831,
+       "new": 0.6737,
+       "diff": -0.0093,
+       "range": [-0.0285, 0.0113]
+      }
+     },
+     "small": {
+      "precision": {
+       "base": 0.636,
+       "new": 0.6285,
+       "diff": -0.0075,
+       "range": [-0.0571, 0.0482]
+      },
+      "recall": {
+       "base": 0.1991,
+       "new": 0.7132,
+       "diff": 0.5141,
+       "range": [0.4736, 0.5559]
+      },
+      "f1": {
+       "base": 0.2856,
+       "new": 0.6676,
+       "diff": 0.3819,
+       "range": [0.3364, 0.4272]
+      }
+     },
+     "dark": {
+      "precision": {
+       "base": 0.3008,
+       "new": 0.5938,
+       "diff": 0.293,
+       "range": [0.2341, 0.3493]
+      },
+      "recall": {
+       "base": 0.099,
+       "new": 0.7074,
+       "diff": 0.6084,
+       "range": [0.567, 0.6506]
+      },
+      "f1": {
+       "base": 0.1472,
+       "new": 0.6453,
+       "diff": 0.4981,
+       "range": [0.4575, 0.5379]
+      }
+     },
+     "covered": {
+      "precision": {
+       "base": 0.5945,
+       "new": 0.6035,
+       "diff": 0.009,
+       "range": [-0.0339, 0.0521]
+      },
+      "recall": {
+       "base": 0.2727,
+       "new": 0.6703,
+       "diff": 0.3976,
+       "range": [0.3616, 0.4331]
+      },
+      "f1": {
+       "base": 0.3709,
+       "new": 0.6351,
+       "diff": 0.2642,
+       "range": [0.2275, 0.3004]
+      }
+     }
+    },
+    "by_seed_original": {
+     "base": [
+      {
+       "precision": 0.6598,
+       "recall": 0.7215
+      },
+      {
+       "precision": 0.6184,
+       "recall": 0.7476
+      }
+     ],
+     "new": [
+      {
+       "precision": 0.6454,
+       "recall": 0.7215
+      },
+      {
+       "precision": 0.6007,
+       "recall": 0.7476
+      }
+     ]
+    }
+   },
+   {
+    "name": "고양이 라벨 완화",
+    "seeds": 2,
+    "source": "night/compare/cat_smooth_*.json",
+    "criterion_1": false,
+    "criterion_2": true,
+    "candidate": false,
+    "views_f1_mean": {
+     "base": 0.2679,
+     "new": 0.3707
+    },
+    "views": {
+     "original": {
+      "precision": {
+       "base": 0.6391,
+       "new": 0.6933,
+       "diff": 0.0542,
+       "range": [0.0334, 0.0764]
+      },
+      "recall": {
+       "base": 0.7346,
+       "new": 0.6876,
+       "diff": -0.0469,
+       "range": [-0.0726, -0.0227]
+      },
+      "f1": {
+       "base": 0.6831,
+       "new": 0.6845,
+       "diff": 0.0015,
+       "range": [-0.0186, 0.0211]
+      }
+     },
+     "small": {
+      "precision": {
+       "base": 0.636,
+       "new": 0.5994,
+       "diff": -0.0365,
+       "range": [-0.0881, 0.0178]
+      },
+      "recall": {
+       "base": 0.1991,
+       "new": 0.2497,
+       "diff": 0.0507,
+       "range": [0.0248, 0.0775]
+      },
+      "f1": {
+       "base": 0.2856,
+       "new": 0.3427,
+       "diff": 0.0571,
+       "range": [0.0274, 0.089]
+      }
+     },
+     "dark": {
+      "precision": {
+       "base": 0.3008,
+       "new": 0.2518,
+       "diff": -0.049,
+       "range": [-0.1039, 0.0004]
+      },
+      "recall": {
+       "base": 0.099,
+       "new": 0.6918,
+       "diff": 0.5928,
+       "range": [0.5569, 0.6289]
+      },
+      "f1": {
+       "base": 0.1472,
+       "new": 0.3688,
+       "diff": 0.2217,
+       "range": [0.1845, 0.2567]
+      }
+     },
+     "covered": {
+      "precision": {
+       "base": 0.5945,
+       "new": 0.5784,
+       "diff": -0.0161,
+       "range": [-0.0525, 0.0222]
+      },
+      "recall": {
+       "base": 0.2727,
+       "new": 0.3066,
+       "diff": 0.0339,
+       "range": [0.0087, 0.0597]
+      },
+      "f1": {
+       "base": 0.3709,
+       "new": 0.4005,
+       "diff": 0.0297,
+       "range": [0.001, 0.0579]
+      }
+     }
+    },
+    "by_seed_original": {
+     "base": [
+      {
+       "precision": 0.6598,
+       "recall": 0.7215
+      },
+      {
+       "precision": 0.6184,
+       "recall": 0.7476
+      }
+     ],
+     "new": [
+      {
+       "precision": 0.7474,
+       "recall": 0.6142
+      },
+      {
+       "precision": 0.6392,
+       "recall": 0.761
+      }
+     ]
+    }
+   }
+  ]
  }
 }
