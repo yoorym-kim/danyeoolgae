@@ -114,6 +114,20 @@
 - 올린 지 30일이 지나면 다른 영상처럼 지워진다.
 - 이 결과는 지어낸 값이므로 정확도나 성능의 근거로 쓰지 않는다.
 
+## 지난 기록 채우기
+
+이미 쓰고 있는 계정의 추세 화면을 시연할 때 쓴다. 강아지마다 지난 7주의 기록을 지어내 서른 개 안팎씩 넣는다. 지금 있는 기록과 영상은 바꾸지 않지만, 앞선 기록이 생기므로 그 기록의 점수와 `학습 중` 표시는 다시 매겨진다. `infra/demo-history.sql`을 서버에 내려받아 실행한다.
+
+```bash
+sudo docker exec -i danyeoolgae-postgres-1 psql -q -U danyeoolgae -d danyeoolgae -v email=<이메일> < demo-history.sql
+sudo docker restart danyeoolgae-api-1
+```
+
+- 점수는 API가 다시 뜰 때 실제 규칙으로 매긴다. 다시 켜기 전에는 0점으로 보인다.
+- 넣은 기록에는 영상과 장면 사진이 없고 `보관 기간이 지나 영상과 캡처를 지웠어요`라고 나온다. 알림도 만들지 않는다.
+- 되돌리려면 첫 번째 명령에 `-v undo=1`을 더하고 API를 다시 켠다.
+- 고양이에게는 넣지 않는다. 지어낸 값이므로 정확도의 근거로 쓰지 않는다.
+
 ## 운영 메모
 - 서버의 설정은 `/opt/danyeoolgae/.env`에 있다. 화면 주소를 바꾸면 스택의 `FrontUrl`(S3 CORS)과 `.env`의 `APP_PUBLIC_URL`을 함께 바꾸고 다시 배포한다.
 - 이어 올릴 때 S3에 올라간 파트를 물으려면 서버 역할에 `s3:ListMultipartUploadParts` 권한이 있어야 한다. 12/24 전에 만든 스택에는 없다. 스택을 갱신하는 대신 IAM 콘솔에서 이름에 `ServerRole`이 든 역할의 `api` 정책에 넣어도 된다. 없으면 화면이 브라우저 기록으로 이어 올린다.
