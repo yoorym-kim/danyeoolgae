@@ -6,6 +6,7 @@
 아래 상수는 제안값이며 자체 영상으로 보정한다.
 """
 from collections import Counter, defaultdict
+from dataclasses import replace
 from math import hypot
 from statistics import median
 
@@ -51,6 +52,36 @@ def by_track(frames: list[tuple[float, list[Box]]]) -> dict[int, list[tuple[floa
         for b in boxes:
             tracks[b.track_id].append((t, b))
     return dict(tracks)
+
+
+def join_tracks(frames: list[tuple[float, list[Box]]], pet_count: int, species) -> dict[int, int]:
+    """여러 마리 세션에서 끊긴 추적 번호를 잇는다. {추적 번호: 이은 번호}. 보호자가 고를 개체 수를 줄이려는 것이다(P004).
+    잘못 이으면 보호자가 나눌 수 없으므로 확실할 때만 잇는다.
+    - 종마다 한 마리면 같은 종은 모두 그 아이다.
+    - 같은 종이 여럿이면, 놓친 자리에서 곧 다시 보인 번호만 잇는다. 이을 수 있는 아이가 둘 이상이면 잇지 않는다."""
+    tracks = sorted(by_track(frames).items(), key=lambda t: t[1][0][0])
+    if pet_count == len(species):
+        first = {}
+        return {i: first.setdefault(species_of(seen), i) for i, seen in tracks}
+    joined, last = {}, {}  # last: {이은 번호: (종, 마지막 시각, 마지막 위치)}
+    for i, seen in tracks:
+        kind, (start, box) = species_of(seen), seen[0]
+        near = [k for k, (sp, end, foot) in last.items()
+                if sp == kind and 0 < start - end <= FILL_GAP_SEC and _dist(foot, box.foot) <= FILL_DISTANCE]
+        joined[i] = near[0] if len(near) == 1 else i
+        last[joined[i]] = kind, seen[-1][0], seen[-1][1].foot
+    return joined
+
+
+def rename(frames: list[tuple[float, list[Box]]], joined: dict[int, int]) -> list[tuple[float, list[Box]]]:
+    """이은 번호로 바꾼다. 한 화면에서 같은 번호가 둘이 되면 신뢰도가 높은 것을 쓴다."""
+    out = []
+    for t, boxes in frames:
+        best = {}
+        for b in sorted(boxes, key=lambda b: b.conf):
+            best[joined[b.track_id]] = replace(b, track_id=joined[b.track_id])
+        out.append((t, list(best.values())))
+    return out
 
 
 def species_of(seen: list[tuple[float, Box]]) -> str:
