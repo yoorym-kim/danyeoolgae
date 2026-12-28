@@ -61,8 +61,8 @@ public class NarrativeService {
     public record Facts(String petName, Map<String, Integer> zoneStay, Integer previousIndex, Integer indexDelta,
                         Map<String, String> zoneChanges, String suggestion) {}
 
-    /** 행동을 인식하지 못한 기록은 설명할 값이 없다. */
-    public boolean available(SessionMetrics m) { return writer.enabled() && m.getAnxietyIndex() != null; }
+    /** 행동을 인식하지 못한 기록은 설명할 값이 없다. 고양이의 값은 아직 문장으로 옮기는 규칙이 없다. */
+    public boolean available(SessionMetrics m) { return writer.enabled() && m.getAnxietyIndex() != null && m.getHabitJson() == null; }
 
     /** 이미 만들었으면 저장된 문장을 준다. API를 부르는 동안 DB 연결을 잡지 않도록 트랜잭션을 걸지 않는다. */
     public String create(SessionMetrics m, Long householdId, Facts facts) {

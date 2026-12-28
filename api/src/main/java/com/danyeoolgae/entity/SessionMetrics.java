@@ -24,6 +24,7 @@ public class SessionMetrics {
     private String zoneStayJson;
     private Integer visibleSec;
     private String narrative;
+    private String habitJson;
     private LocalDateTime createdAt;
 
     protected SessionMetrics() {}
@@ -46,9 +47,15 @@ public class SessionMetrics {
         this.createdAt = LocalDateTime.now();
     }
 
+    /** 고양이의 기록. 점수는 앞선 기록과 비교해 {@link #rescore}로 매긴다. */
+    public SessionMetrics withHabits(String habitJson) {
+        this.habitJson = habitJson;
+        return this;
+    }
+
     /** 외출의 순서나 앞선 기록이 바뀌어 다시 매긴 점수. 점수가 달라지면 그 점수로 쓴 설명은 버리고 true를 돌려준다. */
     public boolean rescore(Integer anxietyIndex, String grade, boolean learning, String baselineJson) {
-        boolean changed = !anxietyIndex.equals(this.anxietyIndex) || !grade.equals(this.grade) || learning != this.learning;
+        boolean changed = !java.util.Objects.equals(anxietyIndex, this.anxietyIndex) || !grade.equals(this.grade) || learning != this.learning;
         if (changed) this.narrative = null;
         this.anxietyIndex = anxietyIndex;
         this.grade = grade;
@@ -62,6 +69,8 @@ public class SessionMetrics {
     public Long getId() { return id; }
     /** 쉬운 문장으로 옮긴 설명. 만들기 전에는 null. */
     public String getNarrative() { return narrative; }
+    /** 고양이의 습관 값. 강아지와 잴 수 없던 기록은 null. */
+    public String getHabitJson() { return habitJson; }
     public Long getSessionId() { return sessionId; }
     public Long getPetId() { return petId; }
     public Integer getDurationSec() { return durationSec; }

@@ -21,6 +21,8 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import com.danyeoolgae.service.analysis.HabitScorer;
+import com.danyeoolgae.service.analysis.MetricsCalculator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -55,7 +57,8 @@ public class SessionReportService {
                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "지정한 구역 밖에 있었거나 화면에 안 보인 시간(초). 판단 불가면 null") Integer otherSec,
                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "영상 길이(초)") int durationSec,
                                @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "아이가 화면에 보인 시간(초). 예전 기록은 null") Integer visibleSec) {}
-    public record MetricBar(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"calmDelay", "onsetEarliness", "doorZoneRatio", "pacingScore"}) String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double value,
+    public record MetricBar(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"calmDelay", "onsetEarliness", "doorZoneRatio", "pacingScore", "restRatio", "hiddenRatio", "activity", "groomingRatio"},
+                                description = "강아지는 앞의 네 개, 고양이는 뒤의 네 개. 고양이가 화면에 절반도 보이지 않았으면 목록이 비어 있다") String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double value,
                             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Double baseline) {}
     public record ZoneStay(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String zone, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int seconds) {}
     public record Comparison(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Long previousSessionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer anxietyIndexDelta, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ZoneChange> changes,
@@ -126,11 +129,20 @@ public class SessionReportService {
     private List<MetricBar> metricBars(SessionMetrics m) {
         Map<String, Map<String, Double>> base = baseline(m);
         List<MetricBar> bars = new ArrayList<>();
+        if (isCat(m)) {
+            var habits = metricsService.habits(m);
+            if (habits != null) HabitScorer.values(habits).forEach((name, value) -> bars.add(bar(name, value, base)));
+            return bars;
+        }
         bars.add(bar("calmDelay", m.toFeatures(Map.of()).calmDelay(), base));
         bars.add(bar("onsetEarliness", m.toFeatures(Map.of()).onsetEarliness(), base));
         bars.add(bar("doorZoneRatio", m.getDoorZoneRatio(), base));
         bars.add(bar("pacingScore", m.getPacingScore(), base));
         return bars;
+    }
+
+    public boolean isCat(SessionMetrics m) {
+        return MetricsCalculator.CAT.equals(pets.findById(m.getPetId()).map(Pet::getSpecies).orElse(null));
     }
 
     private MetricBar bar(String name, double value, Map<String, Map<String, Double>> base) {

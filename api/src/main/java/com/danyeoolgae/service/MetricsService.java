@@ -7,11 +7,15 @@ import com.danyeoolgae.repository.SessionCorrectionRepository;
 import com.danyeoolgae.repository.SessionMetricsRepository;
 import com.danyeoolgae.service.analysis.Corrections;
 import com.danyeoolgae.service.analysis.Features;
+import com.danyeoolgae.service.analysis.HabitScorer;
+import com.danyeoolgae.service.analysis.HabitScorer.Habits;
 import com.danyeoolgae.service.analysis.MetricsCalculator;
 import com.danyeoolgae.service.analysis.Tracks;
 
 import com.danyeoolgae.service.NotificationService;
 import com.danyeoolgae.entity.Session;
+import com.danyeoolgae.entity.Pet;
+import com.danyeoolgae.repository.PetRepository;
 import com.danyeoolgae.repository.SessionPetRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -42,9 +46,11 @@ public class MetricsService {
     private final ObjectMapper om;
     private final SessionCorrectionRepository corrections;
     private final NotificationService notifications;
+    private final PetRepository pets;
 
     public MetricsService(SessionMetricsRepository repo, SessionPetRepository sessionPets, ObjectMapper om,
-                          NotificationService notifications, SessionCorrectionRepository corrections) {
+                          NotificationService notifications, SessionCorrectionRepository corrections, PetRepository pets) {
+        this.pets = pets;
         this.corrections = corrections;
         this.notifications = notifications;
         this.repo = repo;
@@ -113,12 +119,21 @@ public class MetricsService {
 
     private SessionMetrics compute(Session session, Long petId, JsonNode original, int durationSec, boolean notify) {
         JsonNode result = Corrections.apply(original, corrections.of(session.getId(), petId), durationSec);
-        Features f = MetricsCalculator.compute(result, durationSec);
+        String species = species(petId);
+        Features f = MetricsCalculator.compute(result, durationSec, species);
         int visible = MetricsCalculator.visibleSec(result, durationSec);
         String zoneJson = json(f.zoneStaySec());
         if (!MetricsCalculator.hasData(result)) {
             // 행동이 하나도 인식되지 않으면 점수를 꾸며내지 않는다
             return repo.save(new SessionMetrics(session.getId(), petId, f, visible, null, "UNKNOWN", false, null, zoneJson));
+        }
+        if (MetricsCalculator.CAT.equals(species)) {
+            // 고양이는 일반 기준값이 없어 평소를 알기 전에는 점수를 내지 않고, 알림도 아직 보내지 않는다
+            Habits h = HabitScorer.measure(result, durationSec);
+            SessionMetrics saved = repo.save(new SessionMetrics(session.getId(), petId, f, visible, null, "UNKNOWN", h != null, null, zoneJson)
+                .withHabits(h == null ? null : json(h)));
+            rescoreHabits(petId);
+            return saved;
         }
         List<SessionMetrics> prev = repo.earlier(petId, session.getStartedAt(), session.getId());
         AnxietyScorer.Baseline baseline = AnxietyScorer.baselineOf(prev.stream().map(m -> m.toFeatures(Map.of())).toList());
@@ -140,6 +155,7 @@ public class MetricsService {
      * 앞선 시각부터 차례로 점수를 다시 매긴다. 지표 자체는 영상에서 나온 값이라 그대로다.
      */
     public boolean reordered(SessionMetrics moved, LocalDateTime before, LocalDateTime after) {
+        if (moved.getHabitJson() != null) return rescoreHabits(moved.getPetId());
         if (moved.getAnxietyIndex() == null) return false;
         LocalDateTime from = before.isBefore(after) ? before : after, to = before.isBefore(after) ? after : before;
         if (repo.countBetween(moved.getPetId(), moved.getSessionId(), from, to) == 0) return false;
@@ -149,6 +165,10 @@ public class MetricsService {
 
     /** @param firstChanged 첫 외출의 지표가 바뀌었다. 바로 뒤 외출의 쉬운 설명은 점수가 그대로여도 옛 점수와 비교한 것이라 함께 지운다. */
     private void rescore(Long petId, LocalDateTime from, boolean firstChanged) {
+        if (MetricsCalculator.CAT.equals(species(petId))) {
+            rescoreHabits(petId);
+            return;
+        }
         List<Features> past = new ArrayList<>();
         repo.earlierThan(petId, from).forEach(m -> past.add(m.toFeatures(Map.of())));
         boolean first = firstChanged, previousChanged = firstChanged;
@@ -161,6 +181,30 @@ public class MetricsService {
             previousChanged = changed || first;
             first = false;
             past.add(0, f); // earlier()와 같이 최신순
+        }
+    }
+
+    private String species(Long petId) { return pets.findById(petId).map(Pet::getSpecies).orElse(MetricsCalculator.DOG); }
+
+    /** 고양이의 점수를 첫 외출부터 다시 매긴다. 바뀐 것이 있으면 true. */
+    private boolean rescoreHabits(Long petId) {
+        List<Habits> past = new ArrayList<>();
+        boolean changed = false;
+        for (SessionMetrics m : repo.withHabits(petId)) {
+            Habits h = habits(m);
+            HabitScorer.Result r = HabitScorer.score(h, past);
+            changed |= m.rescore(r.index(), r.grade(), r.index() == null, r.index() == null ? null : json(r.baseline()));
+            past.add(0, h);
+        }
+        return changed;
+    }
+
+    /** 고양이의 습관 값. 없으면 null. */
+    public Habits habits(SessionMetrics m) {
+        try {
+            return m.getHabitJson() == null ? null : om.readValue(m.getHabitJson(), Habits.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
         }
     }
 

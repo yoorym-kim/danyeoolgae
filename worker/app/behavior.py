@@ -76,5 +76,6 @@ class BehaviorClassifier:
 
 def posture(probs: list[float], species: str = "DOG") -> str | None:
     """쓸 수 있는 자세만 돌려준다. 기타·걷기는 자세를 알 수 없고, 돌기·긁기는 정밀도가 낮아 쓰지 않는다(이슈 #12).
-    고양이의 그루밍은 앉거나 누워서 해 자세를 정할 수 없다."""
-    return {"눕기": "LYING", "앉기": "SITTING"}.get(CLASSES[species][max(range(len(probs)), key=probs.__getitem__)])
+    고양이의 그루밍은 자세를 정할 수 없지만 안정·불안 기준에 쓰므로(docs/cat-signals.md) 그대로 알린다."""
+    known = {"눕기": "LYING", "앉기": "SITTING"} | ({"그루밍": "GROOMING"} if species == "CAT" else {})
+    return known.get(CLASSES[species][max(range(len(probs)), key=probs.__getitem__)])

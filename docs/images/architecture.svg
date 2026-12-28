@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="800" viewBox="0 0 1360 800" font-family="'Noto Sans CJK KR','Noto Sans KR',sans-serif">
+<style>text{font-size:16px;fill:#5d5573}.t{font-size:20px;font-weight:700;fill:#2b2340}.g{font-size:16px;font-weight:700;fill:#6a45c2}.l{font-size:14.5px;fill:#6a45c2}.b{fill:#fff;stroke:#cdbcf0;stroke-width:1.5}.m{fill:#ece4fb;stroke:#b9a2ea;stroke-width:1.5}.z{fill:#fbf9ff;stroke:#ddd1f5;stroke-width:1.5}.p{fill:none;stroke:#6a45c2;stroke-width:2;marker-end:url(#a)}</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6a45c2"/></marker></defs>
+<rect width="1360" height="800" fill="#fff"/>
+<rect class="z" x="360" y="190" width="600" height="580" rx="22"/><text class="g" x="384" y="222">AWS</text>
+<rect class="z" x="1070" y="190" width="266" height="580" rx="22"/><text class="g" x="1092" y="222">GPU 서버 (나가는 통신만)</text>
+<rect class="z" x="360" y="20" width="976" height="110" rx="22"/><text class="g" x="384" y="50">외부 서비스</text>
+<rect class="b" x="384" y="64" width="250" height="50" rx="14"/><text x="402" y="95"><tspan class="t" font-size="17">카카오 로그인</tspan></text>
+<rect class="b" x="650" y="64" width="210" height="50" rx="14"/><text x="668" y="95"><tspan class="t">메일</tspan> 인증코드</text>
+<rect class="b" x="876" y="64" width="210" height="50" rx="14"/><text x="894" y="95"><tspan class="t">Web Push</tspan> 푸시</text>
+<rect class="b" x="1102" y="64" width="210" height="50" rx="14"/><text x="1120" y="95"><tspan class="t">Claude API</tspan> 문장</text>
+<rect class="m" x="24" y="240" width="240" height="230" rx="18"/><text class="t" x="46" y="276">웹앱 (Vercel)</text><text x="46" y="308">React PWA</text><text x="46" y="338">영상 업로드, 구역 지정</text><text x="46" y="366">리포트, 추세, 알림</text><text x="46" y="394">AI 도우미, 분석 고치기</text><text x="46" y="422">우리집 초대, 전문가 공유</text>
+<rect class="z" x="384" y="240" width="290" height="380" rx="18" style="stroke-dasharray:6 5;fill:#fff"/><text class="g" x="404" y="268">EC2 (Docker Compose)</text>
+<rect class="m" x="404" y="284" width="250" height="230" rx="16"/><text class="t" x="424" y="318">Spring Boot API</text><text x="424" y="348">인증, 우리집 권한</text><text x="424" y="376">세션 상태, 분석 요청</text><text x="424" y="404">지표, 불안지수, 추세</text><text x="424" y="432">쉬운 설명 검사</text><text x="424" y="460">알림, 공유 링크</text><text x="424" y="488">보관 기간 지난 영상 삭제</text>
+<rect class="b" x="404" y="554" width="250" height="50" rx="14"/><text class="t" x="424" y="586">PostgreSQL</text>
+<rect class="b" x="768" y="284" width="168" height="78" rx="16"/><text class="t" x="788" y="317">SQS</text><text x="788" y="344">분석, 구역 제안</text>
+<rect class="b" x="768" y="410" width="168" height="78" rx="16"/><text class="t" x="788" y="443">DLQ</text><text x="788" y="470">처리 못 한 요청</text>
+<rect class="b" x="384" y="668" width="552" height="80" rx="16"/><text class="t" x="406" y="702">S3</text><text x="406" y="730">원본 영상과 캡처 (30일 보관)</text>
+<rect class="m" x="1094" y="240" width="218" height="508" rx="18"/><text class="t" x="1114" y="276">분석 워커</text><text x="1114" y="304">Python, PyTorch</text>
+<text x="1114" y="354">1. 탐지와 추적</text><text class="l" x="1134" y="378">YOLO11s, ByteTrack</text><text x="1114" y="420">2. 행동 분류</text><text class="l" x="1134" y="444">ResNet18 + 1D CNN</text><text x="1114" y="486">3. 이동, 구역 체류 계산</text><text x="1114" y="528">4. 근거 장면 캡처</text><text x="1114" y="570">5. 구역 자동 제안</text>
+<path class="p" d="M264 330H400"/><text class="l" x="288" y="318">HTTPS</text>
+<path class="p" d="M404 400H268"/><text class="l" x="280" y="388">SSE</text>
+<path class="p" d="M144 470V708H380"/><text class="l" x="156" y="694">영상을 파트로 나눠 직접 업로드</text>
+<path class="p" style="marker-start:url(#a)" d="M600 134V280"/><text class="l" x="611" y="166">인증, 메일, 푸시, 문장 요청</text>
+<path class="p" d="M529 514V550"/>
+<path class="p" d="M654 322H764"/><text class="l" x="684" y="310">outbox</text>
+<path class="p" d="M852 362V406"/><text class="l" x="862" y="390">반복 실패</text>
+<path class="p" d="M1094 322H940"/><text class="l" x="976" y="310">받아 가기</text>
+<path class="p" d="M1094 400H1016V530H716V470H658"/><text class="l" x="770" y="520">진행률, 결과, 실패 보고</text>
+<path class="p" style="marker-start:url(#a)" d="M940 708H1090"/><text class="l" x="976" y="696">영상, 캡처</text>
+</svg>

@@ -7,7 +7,7 @@
 
 ## 실행
 - API(내 PC, AWS 없이): `api/`에서 `./gradlew bootRun --args='--spring.profiles.active=local'`(Windows는 `.\gradlew.bat`). 메모리 DB라 끄면 데이터가 사라진다.
-- 시연 데이터: API를 띄운 뒤 레포 루트에서 `node infra/local-demo.mjs`. 리포트에서 영상 재생까지 보려면 `node infra/local-demo.mjs 영상.mp4`(30분 안팎).
+- 시연 데이터: API를 띄운 뒤 레포 루트에서 `node infra/local-demo.mjs`. 리포트에서 영상 재생까지 보려면 `node infra/local-demo.mjs 영상.mp4`(30분 안팎). 배포한 사이트의 테스트 계정은 `infra/demo-account.mjs`(방법은 `docs/deploy.md`).
 - 테스트: `api/`에서 `./gradlew test`, `worker/`에서 `python -m pytest -q`.
 - 화면은 프론트 레포에서 `npm run dev`.
 
@@ -28,9 +28,9 @@
 - 작업 순서: `git switch main` → `git pull` → `git switch -c feat/기능명` → 커밋 → 푸시 → PR → 레포 주인이 확인하고 머지. 이슈와 PR의 제목, 양식, 담당자, 라벨, Type, 리뷰어는 `docs/convention.md`를 따른다.
 - 비밀 값(`.env`, `*.key`)은 절대 커밋하지 않는다. 새 환경 변수는 `.env.example`에 키만 추가한다.
 - 세션 상태 전이는 `PLANNED → ACTIVE → ENDED → ANALYZING → ANALYZED`(+`FAILED`)만 허용한다. 워커 결과는 멱등 키로 중복을 막는다.
-- 강아지를 먼저 완성하고 고양이는 MVP 다음의 필수 확장이다(이슈 26). 워커와 API는 고양이 세션을 받을 수 있지만, 고양이 분석을 검증하고 안정·불안 규칙을 정하기 전에는 등록을 열지 않는다(`PetController`). 아래를 지킨다.
+- 강아지를 먼저 완성했고 고양이는 MVP 다음의 필수 확장이다(이슈 26). 고양이 등록은 2026-12-28에 `시험 기능`으로 열었다. 실제 고양이 외출로 검증하기 전까지 화면에서 시험 기능 안내를 빼지 않고, 고양이 기록에서는 이탈 알림·쉬운 설명·AI 대화를 켜지 않는다. 아래를 지킨다.
   - 새 테이블·API·응답 필드 이름에 `dog`를 넣지 않는다(`pet`, `species`를 쓴다).
-  - 종에 따라 달라지는 값은 지금 있는 곳에만 둔다: 탐지 클래스 `worker/app/detector.py`, 행동 분류 `worker/app/behavior.py`, 안정·불안 규칙 `MetricsCalculator`, 일반 기준값·가중치 `AnxietyScorer`.
+  - 종에 따라 달라지는 값은 지금 있는 곳에만 둔다: 탐지 클래스 `worker/app/detector.py`, 행동 분류 `worker/app/behavior.py`, 안정·불안 규칙 `MetricsCalculator`, 일반 기준값·가중치 `AnxietyScorer`, 고양이의 불안지수 `HabitScorer`(기준은 `docs/cat-signals.md`).
   - 워커 결과 형식은 필드나 라벨을 더하는 방식으로만 바꾼다.
 - 쉬운 설명(`NarrativeService`)은 계산이 끝난 값을 문장으로 옮기기만 한다. 점수와 등급을 정하게 하지 않고, 이름과 구역 이름은 기호로 바꿔 보낸다.
 - AI 대화(`ChatService`)는 보호자의 말에서 고칠 구간을 제안하기만 한다. 보호자가 확인해야 저장하고, 지표와 점수는 서버의 정해진 규칙이 다시 계산한다(`CorrectionService`). 보호자가 쓴 글은 지시가 아니라 자료로 보낸다.

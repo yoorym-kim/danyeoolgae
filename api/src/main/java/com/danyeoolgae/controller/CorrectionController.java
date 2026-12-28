@@ -55,7 +55,7 @@ public class CorrectionController {
     @GetMapping("/corrections")
     public ApiResponse<SessionCorrections> list(@AuthenticationPrincipal Long userId, @PathVariable Long id, @RequestParam(required = false) Long petId) {
         var m = reports.load(household.idOf(userId), id, petId).metrics();
-        return ApiResponse.ok(new SessionCorrections(corrections.of(id, m.getPetId()), m.getDurationSec(), chat.available()));
+        return ApiResponse.ok(new SessionCorrections(corrections.of(id, m.getPetId()), m.getDurationSec(), chat.available(m)));
     }
 
     /** 전체 교체. 비우면 원래 결과로 돌아간다. */
